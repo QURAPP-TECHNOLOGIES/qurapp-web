@@ -36,6 +36,7 @@ const Donate = () => {
     title: "Support the QurApp Mission - QurApp Technologies",
     description: "Help us keep QurApp 100% ad-free, secure, and accessible to millions of Muslims worldwide.",
     url: "/donate",
+    image: "https://qurapp.com/api/og?kind=donate",
   });
 
   const { toast } = useToast();
@@ -876,7 +877,7 @@ const Donate = () => {
                         variant="default"
                         size="sm"
                         onClick={() => {
-                          const url = "https://app.qurapp.com/donate?utm_source=whatsapp&utm_medium=community&utm_campaign=share_launch";
+                          const url = "https://qurapp.com/donate?utm_source=whatsapp&utm_medium=community&utm_campaign=share_launch";
                           const text = "Assalamu Alaikum. Join me in supporting the QurApp Mission to build technology that brings Muslims closer to the Qur’an and authentic Islamic knowledge—while keeping the experience 100% ad-free.\n\n";
                           window.open(`https://api.whatsapp.com/send?text=${encodeURIComponent(text + url)}`, "_blank");
                         }}
@@ -888,7 +889,7 @@ const Donate = () => {
                         variant="outline"
                         size="sm"
                         onClick={() => {
-                          navigator.clipboard.writeText("https://app.qurapp.com/donate?utm_source=whatsapp&utm_medium=community&utm_campaign=share_launch");
+                          navigator.clipboard.writeText("https://qurapp.com/donate?utm_source=whatsapp&utm_medium=community&utm_campaign=share_launch");
                           toast({ description: "WhatsApp UTM link copied!" });
                         }}
                         className="h-8 px-2 text-[10px] shrink-0"
@@ -910,7 +911,7 @@ const Donate = () => {
                         variant="default"
                         size="sm"
                         onClick={() => {
-                          const url = "https://app.qurapp.com/donate?utm_source=x&utm_medium=community&utm_campaign=share_launch";
+                          const url = "https://qurapp.com/donate?utm_source=x&utm_medium=community&utm_campaign=share_launch";
                           const text = "Assalamu Alaikum. Join me in supporting the QurApp Mission to build technology that brings Muslims closer to the Qur’an and authentic Islamic knowledge—while keeping the experience 100% ad-free.";
                           window.open(`https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}&url=${encodeURIComponent(url)}`, "_blank");
                         }}
@@ -922,7 +923,7 @@ const Donate = () => {
                         variant="outline"
                         size="sm"
                         onClick={() => {
-                          navigator.clipboard.writeText("https://app.qurapp.com/donate?utm_source=x&utm_medium=community&utm_campaign=share_launch");
+                          navigator.clipboard.writeText("https://qurapp.com/donate?utm_source=x&utm_medium=community&utm_campaign=share_launch");
                           toast({ description: "X UTM link copied!" });
                         }}
                         className="h-8 px-2 text-[10px] shrink-0"
@@ -943,7 +944,7 @@ const Donate = () => {
                       variant="default"
                       size="sm"
                       onClick={() => {
-                        navigator.clipboard.writeText("https://app.qurapp.com/donate?utm_source=instagram&utm_medium=bio&utm_campaign=share_launch");
+                        navigator.clipboard.writeText("https://qurapp.com/donate?utm_source=instagram&utm_medium=bio&utm_campaign=share_launch");
                         toast({ description: "Instagram UTM link copied! Paste it in your Instagram bio field." });
                       }}
                       className="h-8 text-[10px] font-bold gap-1 w-full bg-[#E1306C] hover:bg-[#c2275b] text-white"
@@ -963,7 +964,7 @@ const Donate = () => {
                       variant="default"
                       size="sm"
                       onClick={() => {
-                        const url = "https://app.qurapp.com/donate?utm_source=direct&utm_medium=share&utm_campaign=share_launch";
+                        const url = "https://qurapp.com/donate?utm_source=direct&utm_medium=share&utm_campaign=share_launch";
                         const text = "Assalamu Alaikum. Join me in supporting the QurApp Mission to build technology that brings Muslims closer to the Qur’an and authentic Islamic knowledge—while keeping the experience 100% ad-free.";
                         if (navigator.share) {
                           navigator.share({

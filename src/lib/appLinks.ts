@@ -46,12 +46,15 @@ export function detectClientPlatform(userAgent?: string): ClientPlatform {
 
 export function buildAppDeepLink(path: string, query?: string): string {
   const trimmedPath = path.replace(/^\/+/, "");
+  const customSchemePath = trimmedPath.startsWith("@")
+    ? `u/${trimmedPath.slice(1)}`
+    : trimmedPath;
   const normalizedQuery = query
     ? query.startsWith("?")
       ? query
       : `?${query}`
     : "";
-  return `qurapp://${trimmedPath}${normalizedQuery}`;
+  return `qurapp://${customSchemePath}${normalizedQuery}`;
 }
 
 export function buildCanonicalWebUrl(path: string, query?: string): string {

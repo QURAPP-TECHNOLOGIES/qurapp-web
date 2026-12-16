@@ -22,7 +22,12 @@
           { "/": "/invite/duo/*" },
           { "/": "/streak/join*" },
           { "/": "/streak/duo*" },
-          { "/": "/events/*" }
+          { "/": "/events/*" },
+          { "/": "/hadith/*" },
+          { "/": "/duas*" },
+          { "/": "/books/*" },
+          { "/": "/daily*" },
+          { "/": "/donate*" }
         ]
       }
     ]

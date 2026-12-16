@@ -79,6 +79,90 @@
       "destination": "/api/share?kind=event&id=:id"
     },
     {
+      "source": "/@:username([A-Za-z0-9._-]+)",
+      "destination": "/api/share?kind=profile&id=:username"
+    },
+    {
+      "source": "/u/:username",
+      "destination": "/api/share?kind=profile&id=:username"
+    },
+    {
+      "source": "/quran/:surah/:ayah",
+      "destination": "/api/share?kind=quran&id=:surah&ayah=:ayah"
+    },
+    {
+      "source": "/quran/:surah",
+      "destination": "/api/share?kind=quran&id=:surah"
+    },
+    {
+      "source": "/clips/:id",
+      "destination": "/api/share?kind=clip&id=:id"
+    },
+    {
+      "source": "/replays/:id",
+      "destination": "/api/share?kind=replay&id=:id"
+    },
+    {
+      "source": "/invite/duo/:id",
+      "destination": "/api/share?kind=streak_duo&id=:id"
+    },
+    {
+      "source": "/streak/join",
+      "destination": "/api/share?kind=streak_halqa"
+    },
+    {
+      "source": "/streak/duo",
+      "destination": "/api/share?kind=streak_duo"
+    },
+    {
+      "source": "/hadith/:collection/:bookNumber/:hadithNumber",
+      "destination": "/api/share?kind=hadith&id=:collection&book=:bookNumber&number=:hadithNumber"
+    },
+    {
+      "source": "/hadith/:collection/:hadithNumber",
+      "destination": "/api/share?kind=hadith&id=:collection&number=:hadithNumber"
+    },
+    {
+      "source": "/hadith/:collection",
+      "destination": "/api/share?kind=hadith&id=:collection"
+    },
+    {
+      "source": "/duas/:groupId/:duaId",
+      "destination": "/api/share?kind=dua&id=:groupId&duaId=:duaId"
+    },
+    {
+      "source": "/duas/:groupId",
+      "destination": "/api/share?kind=dua&id=:groupId"
+    },
+    {
+      "source": "/duas",
+      "destination": "/api/share?kind=dua"
+    },
+    {
+      "source": "/books/:bookId/:page",
+      "destination": "/api/share?kind=book&id=:bookId&page=:page"
+    },
+    {
+      "source": "/books/:bookId",
+      "destination": "/api/share?kind=book&id=:bookId"
+    },
+    {
+      "source": "/daily/:date",
+      "destination": "/api/share?kind=daily&id=:date"
+    },
+    {
+      "source": "/daily",
+      "destination": "/api/share?kind=daily"
+    },
+    {
+      "source": "/donate/:campaign",
+      "destination": "/api/share?kind=donate&id=:campaign"
+    },
+    {
+      "source": "/donate",
+      "destination": "/api/share?kind=donate"
+    },
+    {
       "source": "/products/hisnul-muslim",
       "has": [
         {

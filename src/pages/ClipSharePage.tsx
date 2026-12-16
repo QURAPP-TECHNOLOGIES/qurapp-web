@@ -11,6 +11,7 @@ import {
   ANDROID_PACKAGE_NAME,
   buildAppDeepLink,
   buildCanonicalWebUrl,
+  CANONICAL_WEB_ORIGIN,
   LANGUAGE_TO_OG_LOCALE,
 } from "@/lib/appLinks";
 
@@ -181,6 +182,10 @@ export default function ClipSharePage() {
     }
   };
 
+  const fallbackClipOgUrl = canonicalSlug
+    ? `${CANONICAL_WEB_ORIGIN}/api/og?kind=clip&id=${encodeURIComponent(canonicalSlug)}`
+    : undefined;
+
   useSEO({
     title: clip?.title || t.clipShare.pageTitle,
     description:
@@ -188,7 +193,7 @@ export default function ClipSharePage() {
       (clip?.replay?.title
         ? `${clip.title} — ${t.clipShare.fromReplay}: ${clip.replay.title}`
         : t.clipShare.pageDescription),
-    image: playback?.thumbnailUrl || undefined,
+    image: playback?.thumbnailUrl || fallbackClipOgUrl,
     url: canonicalUrl,
     type: mediaUrl
       ? isAudioOnly

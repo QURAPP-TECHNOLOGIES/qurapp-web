@@ -178,6 +178,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   const kind = parseShareKind(req.query.kind);
   const id = sanitizeIdParam(req.query.id);
   const sessionId = sanitizeIdParam(req.query.sessionId) || undefined;
+  const ayah = sanitizeIdParam(req.query.ayah) || undefined;
+  const book = sanitizeIdParam(req.query.book) || undefined;
+  const number = sanitizeIdParam(req.query.number) || undefined;
+  const duaId = sanitizeIdParam(req.query.duaId) || undefined;
+  const page = sanitizeIdParam(req.query.page) || undefined;
+  const token = sanitizeIdParam(req.query.token) || undefined;
+  const circleId = sanitizeIdParam(req.query.circleId) || undefined;
+  const inviterId = sanitizeIdParam(req.query.inviterId) || undefined;
 
   const reqOrigin = resolveSafeTemplateOrigin(req);
 
@@ -185,12 +193,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     ? req.url.split('?')[0]
     : undefined;
 
-  const resolved = await resolveSharePreview(kind, id, sessionId);
+  const resolveOpts = { sessionId, ayah, book, number, duaId, page, token, circleId, inviterId };
+  const resolved = await resolveSharePreview(kind, id, resolveOpts);
   const meta = buildSocialMeta(
     resolved.preview,
     resolved.effectiveKind,
     id,
-    sessionId,
+    resolveOpts,
     requestedPath,
   );
 
@@ -200,6 +209,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     effectiveKind: resolved.effectiveKind,
     requestedId: id,
     requestedSessionId: sessionId || null,
+    requestedAyah: ayah || null,
+    requestedBook: book || null,
+    requestedNumber: number || null,
+    requestedDuaId: duaId || null,
+    requestedPage: page || null,
     notFound: resolved.notFound,
     resolvedAt: new Date().toISOString(),
   };
@@ -218,11 +232,19 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   }
 
   const isLive = resolved.preview?.isLiveNow || resolved.effectiveKind === 'live';
+  const isLongCacheEntity =
+    resolved.effectiveKind === 'quran' ||
+    resolved.effectiveKind === 'hadith' ||
+    resolved.effectiveKind === 'dua' ||
+    resolved.effectiveKind === 'book' ||
+    resolved.effectiveKind === 'daily';
   res.setHeader(
     'Cache-Control',
     isLive
       ? 'public, s-maxage=15, stale-while-revalidate=120'
-      : 'public, s-maxage=60, stale-while-revalidate=300',
+      : isLongCacheEntity
+        ? 'public, s-maxage=3600, stale-while-revalidate=86400'
+        : 'public, s-maxage=60, stale-while-revalidate=300',
   );
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
   return res.status(200).send(outputHtml);

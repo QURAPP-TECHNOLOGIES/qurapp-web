@@ -3,7 +3,7 @@ import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate, useParams } from "react-router-dom";
 import { LanguageProvider } from "@/i18n/LanguageContext";
 import { Loader2 } from "lucide-react";
 import { Analytics } from "@vercel/analytics/react";
@@ -43,6 +43,14 @@ const PageLoader = () => (
     <p className="text-xs font-medium">Loading page...</p>
   </div>
 );
+
+function HandleProfileRoute() {
+  const { handle } = useParams<{ handle?: string }>();
+  if (handle && handle.startsWith("@") && handle.length > 1) {
+    return <AppInviteLandingPage kind="profile" handleOverride={handle.slice(1)} />;
+  }
+  return <NotFound />;
+}
 
 const App = () => (
   <AppErrorBoundary>
@@ -96,6 +104,17 @@ const App = () => (
                 <Route path="/u/:username" element={<AppInviteLandingPage kind="profile" />} />
                 <Route path="/quran/:surah/:ayah" element={<AppInviteLandingPage kind="quran" />} />
                 <Route path="/quran/:surah" element={<AppInviteLandingPage kind="quran" />} />
+                <Route path="/hadith/:collection/:bookNumber/:hadithNumber" element={<AppInviteLandingPage kind="hadith" />} />
+                <Route path="/hadith/:collection/:hadithNumber" element={<AppInviteLandingPage kind="hadith" />} />
+                <Route path="/hadith/:collection" element={<AppInviteLandingPage kind="hadith" />} />
+                <Route path="/duas/:groupId/:duaId" element={<AppInviteLandingPage kind="dua" />} />
+                <Route path="/duas/:groupId" element={<AppInviteLandingPage kind="dua" />} />
+                <Route path="/duas" element={<AppInviteLandingPage kind="dua" />} />
+                <Route path="/books/:bookId/:page" element={<AppInviteLandingPage kind="book" />} />
+                <Route path="/books/:bookId" element={<AppInviteLandingPage kind="book" />} />
+                <Route path="/daily/:date" element={<AppInviteLandingPage kind="daily" />} />
+                <Route path="/daily" element={<AppInviteLandingPage kind="daily" />} />
+                <Route path="/donate/:campaignId" element={<Donate />} />
                 <Route path="/events/:eventId" element={<AppInviteLandingPage kind="event" />} />
 
                 {/* Auth & Admin Control Plane */}
@@ -116,6 +135,9 @@ const App = () => (
                   path="/moderation"
                   element={<Navigate to="/dashboard?tab=moderation" replace />}
                 />
+
+                {/* Root @username profile handle route */}
+                <Route path="/:handle" element={<HandleProfileRoute />} />
 
                 {/* Catch-all 404 Route */}
                 <Route path="*" element={<NotFound />} />
