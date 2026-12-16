@@ -1,0 +1,30 @@
+{
+  "applinks": {
+    "apps": [],
+    "details": [
+      {
+        "appIDs": ["CD57J9QB44.com.qurapp.qurapp"],
+        "components": [
+          { "/": "/.well-known/*", "exclude": true },
+          { "/": "/api/*", "exclude": true },
+          { "/": "/auth*", "exclude": true },
+          { "/": "/dashboard*", "exclude": true },
+          { "/": "/rooms/*" },
+          { "/": "/room/*" },
+          { "/": "/join/*" },
+          { "/": "/live/*" },
+          { "/": "/live-event/*" },
+          { "/": "/clips/*" },
+          { "/": "/replays/*" },
+          { "/": "/u/*" },
+          { "/": "/@*" },
+          { "/": "/quran/*" },
+          { "/": "/invite/duo/*" },
+          { "/": "/streak/join*" },
+          { "/": "/streak/duo*" },
+          { "/": "/events/*" }
+        ]
+      }
+    ]
+  }
+}

@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import logo from "@/assets/logo.png";
+import { QurAppEmblem } from "@/components/QurAppLogo";
 import { Heart, Github, Twitter, MessageCircle, Send } from "lucide-react";
 
 const Footer = () => {
@@ -12,10 +12,10 @@ const Footer = () => {
           {/* Col 1: Brand & Mission */}
           <div className="lg:col-span-2 space-y-4">
             <Link to="/" className="flex items-center gap-2.5">
-              <img 
-                src={logo} 
-                alt="QurApp Logo" 
-                className="h-8 w-auto"
+              <QurAppEmblem
+                variant="badge"
+                className="h-8 w-8 shrink-0"
+                aria-hidden="true"
               />
               <span className="font-display text-xl font-bold tracking-tight">
                 QurApp <span className="text-primary text-xs font-semibold px-2 py-0.5 rounded-full bg-primary/10">Technologies</span>

@@ -44,7 +44,7 @@ import { QuranDataManagement } from "@/components/dashboard/QuranDataManagement"
 import { QMentorLLMConfig } from "@/components/dashboard/QMentorLLMConfig";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useSEO } from "@/hooks/useSEO";
-import logo from "@/assets/logo.png";
+import { QurAppEmblem } from "@/components/QurAppLogo";
 
 export default function Dashboard() {
   const [searchParams] = useSearchParams();
@@ -139,10 +139,10 @@ export default function Dashboard() {
           >
             <div className="px-4 mb-6 flex items-center justify-between">
               <div className="flex items-center gap-3">
-                <img
-                  src={logo}
-                  alt="QurApp Logo"
-                  className="h-8 w-auto"
+                <QurAppEmblem
+                  variant="badge"
+                  className="h-8 w-8 shrink-0"
+                  aria-hidden="true"
                 />
                 <span className="font-bold text-lg text-foreground">
                   QurApp
@@ -191,10 +191,10 @@ export default function Dashboard() {
         <div className="px-4 mb-8">
           <div className="flex items-center gap-3">
             <div className="relative flex items-center justify-center">
-              <img
-                src={logo}
-                alt="QurApp Logo"
-                className="h-9 w-auto transition-transform group-hover:scale-105"
+              <QurAppEmblem
+                variant="badge"
+                className="h-9 w-9 transition-transform group-hover:scale-105"
+                aria-hidden="true"
               />
             </div>
             {sidebarOpen && (

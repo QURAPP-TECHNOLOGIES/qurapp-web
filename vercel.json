@@ -1,4 +1,42 @@
 {
+  "trailingSlash": false,
+  "functions": {
+    "api/og.tsx": {
+      "includeFiles": "api/_fonts/**",
+      "maxDuration": 10
+    },
+    "api/share.ts": {
+      "maxDuration": 10
+    }
+  },
+  "headers": [
+    {
+      "source": "/.well-known/apple-app-site-association",
+      "headers": [
+        {
+          "key": "Content-Type",
+          "value": "application/json; charset=utf-8"
+        },
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=3600"
+        }
+      ]
+    },
+    {
+      "source": "/.well-known/assetlinks.json",
+      "headers": [
+        {
+          "key": "Content-Type",
+          "value": "application/json; charset=utf-8"
+        },
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=3600"
+        }
+      ]
+    }
+  ],
   "rewrites": [
     {
       "source": "/v/:id/img.jpg",
@@ -13,6 +51,34 @@
       "destination": "https://api.qurapp.com/v/:id"
     },
     {
+      "source": "/join/:id",
+      "destination": "/api/share?kind=join&id=:id"
+    },
+    {
+      "source": "/room/:id/session/:sessionId",
+      "destination": "/api/share?kind=room_session&id=:id&sessionId=:sessionId"
+    },
+    {
+      "source": "/room/:id",
+      "destination": "/api/share?kind=room&id=:id"
+    },
+    {
+      "source": "/rooms/:id",
+      "destination": "/api/share?kind=room&id=:id"
+    },
+    {
+      "source": "/live/:id",
+      "destination": "/api/share?kind=live&id=:id"
+    },
+    {
+      "source": "/live-event/:id",
+      "destination": "/api/share?kind=live&id=:id"
+    },
+    {
+      "source": "/events/:id",
+      "destination": "/api/share?kind=event&id=:id"
+    },
+    {
       "source": "/products/hisnul-muslim",
       "has": [
         {
@@ -24,7 +90,7 @@
       "destination": "/hisnul-muslim-bot.html"
     },
     {
-      "source": "/(.*)",
+      "source": "/((?!\\.well-known/|api/).*)",
       "destination": "/index.html"
     }
   ]

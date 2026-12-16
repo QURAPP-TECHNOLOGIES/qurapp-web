@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.qurapp.qurapp",
+      "sha256_cert_fingerprints": [
+        "87:78:D6:BB:D1:B7:A3:BF:F1:31:03:28:97:39:8A:6C:AB:10:7A:4D:A0:F2:AD:05:84:3C:75:7E:94:F7:09:60"
+      ]
+    }
+  }
+]

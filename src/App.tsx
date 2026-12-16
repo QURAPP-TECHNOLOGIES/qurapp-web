@@ -7,6 +7,7 @@ import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { LanguageProvider } from "@/i18n/LanguageContext";
 import { Loader2 } from "lucide-react";
 import { Analytics } from "@vercel/analytics/react";
+import { AppErrorBoundary } from "@/components/AppErrorBoundary";
 
 // Direct import for immediate initial render
 import CompanyHome from "./pages/CompanyHome";
@@ -29,6 +30,8 @@ const Terms = lazy(() => import("./pages/Terms"));
 const Contact = lazy(() => import("./pages/Contact"));
 const Auth = lazy(() => import("./pages/Auth"));
 const Dashboard = lazy(() => import("./pages/Dashboard"));
+const ClipSharePage = lazy(() => import("./pages/ClipSharePage"));
+const AppInviteLandingPage = lazy(() => import("./pages/AppInviteLandingPage"));
 const NotFound = lazy(() => import("./pages/NotFound"));
 
 const queryClient = new QueryClient();
@@ -42,70 +45,87 @@ const PageLoader = () => (
 );
 
 const App = () => (
-  <QueryClientProvider client={queryClient}>
-    <LanguageProvider>
-      <TooltipProvider>
-        <Toaster />
-        <Sonner />
-        <Analytics />
-        <BrowserRouter>
-          <Suspense fallback={<PageLoader />}>
-            <Routes>
-              {/* Parent Organization Home */}
-              <Route path="/" element={<CompanyHome />} />
+  <AppErrorBoundary>
+    <QueryClientProvider client={queryClient}>
+      <LanguageProvider>
+        <TooltipProvider>
+          <Toaster />
+          <Sonner />
+          <Analytics />
+          <BrowserRouter>
+            <Suspense fallback={<PageLoader />}>
+              <Routes>
+                {/* Parent Organization Home */}
+                <Route path="/" element={<CompanyHome />} />
 
-              {/* Ecosystem Products Catalog & Pages */}
-              <Route path="/products" element={<Products />} />
-              <Route path="/products/qurapp" element={<QurAppProduct />} />
-              <Route path="/products/hisnul-muslim" element={<HisnulMuslim />} />
-              <Route path="/products/qurai" element={<QurAIProduct />} />
+                {/* Ecosystem Products Catalog & Pages */}
+                <Route path="/products" element={<Products />} />
+                <Route path="/products/qurapp" element={<QurAppProduct />} />
+                <Route path="/products/hisnul-muslim" element={<HisnulMuslim />} />
+                <Route path="/products/qurai" element={<QurAIProduct />} />
 
-              {/* Backward Compatibility Route for Hisnul Muslim */}
-              <Route path="/hisnul-muslim" element={<Navigate to="/products/hisnul-muslim" replace />} />
+                {/* Backward Compatibility Route for Hisnul Muslim */}
+                <Route path="/hisnul-muslim" element={<Navigate to="/products/hisnul-muslim" replace />} />
 
-              {/* Organization Pages */}
-              <Route path="/about" element={<About />} />
-              <Route path="/research" element={<Research />} />
-              <Route path="/community" element={<Community />} />
-              <Route path="/donate" element={<Donate />} />
-              <Route path="/for-scholars" element={<ForScholars />} />
+                {/* Organization Pages */}
+                <Route path="/about" element={<About />} />
+                <Route path="/research" element={<Research />} />
+                <Route path="/community" element={<Community />} />
+                <Route path="/donate" element={<Donate />} />
+                <Route path="/for-scholars" element={<ForScholars />} />
 
-              {/* Blog & News */}
-              <Route path="/blog" element={<Blog />} />
-              <Route path="/blog/:slug" element={<BlogPost />} />
+                {/* Blog & News */}
+                <Route path="/blog" element={<Blog />} />
+                <Route path="/blog/:slug" element={<BlogPost />} />
 
-              {/* Legal & Contact */}
-              <Route path="/privacy" element={<Privacy />} />
-              <Route path="/terms" element={<Terms />} />
-              <Route path="/contact" element={<Contact />} />
+                {/* Legal & Contact */}
+                <Route path="/privacy" element={<Privacy />} />
+                <Route path="/terms" element={<Terms />} />
+                <Route path="/contact" element={<Contact />} />
+                <Route path="/clips/:slug" element={<ClipSharePage />} />
+                <Route path="/invite/duo/:code" element={<AppInviteLandingPage kind="duo" />} />
+                <Route path="/streak/join" element={<AppInviteLandingPage kind="halqa" />} />
+                <Route path="/streak/duo" element={<AppInviteLandingPage kind="duo" />} />
+                <Route path="/rooms/:roomId" element={<AppInviteLandingPage kind="room" />} />
+                <Route path="/room/:roomId" element={<AppInviteLandingPage kind="room" />} />
+                <Route path="/room/:roomId/session/:sessionId" element={<AppInviteLandingPage kind="live" />} />
+                <Route path="/join/:roomId" element={<AppInviteLandingPage kind="join" />} />
+                <Route path="/live/:roomId" element={<AppInviteLandingPage kind="live" />} />
+                <Route path="/live-event/:roomId" element={<AppInviteLandingPage kind="live" />} />
+                <Route path="/replays/:replayId" element={<AppInviteLandingPage kind="replay" />} />
+                <Route path="/u/:username" element={<AppInviteLandingPage kind="profile" />} />
+                <Route path="/quran/:surah/:ayah" element={<AppInviteLandingPage kind="quran" />} />
+                <Route path="/quran/:surah" element={<AppInviteLandingPage kind="quran" />} />
+                <Route path="/events/:eventId" element={<AppInviteLandingPage kind="event" />} />
 
-              {/* Auth & Admin Control Plane */}
-              <Route path="/auth" element={<Auth />} />
-              <Route
-                path="/dashboard"
-                element={
-                  <ProtectedRoute>
-                    <Dashboard />
-                  </ProtectedRoute>
-                }
-              />
-              <Route
-                path="/qurai/router"
-                element={<Navigate to="/dashboard?tab=qurai-router" replace />}
-              />
-              <Route
-                path="/moderation"
-                element={<Navigate to="/dashboard?tab=moderation" replace />}
-              />
+                {/* Auth & Admin Control Plane */}
+                <Route path="/auth" element={<Auth />} />
+                <Route
+                  path="/dashboard"
+                  element={
+                    <ProtectedRoute>
+                      <Dashboard />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/qurai/router"
+                  element={<Navigate to="/dashboard?tab=qurai-router" replace />}
+                />
+                <Route
+                  path="/moderation"
+                  element={<Navigate to="/dashboard?tab=moderation" replace />}
+                />
 
-              {/* Catch-all 404 Route */}
-              <Route path="*" element={<NotFound />} />
-            </Routes>
-          </Suspense>
-        </BrowserRouter>
-      </TooltipProvider>
-    </LanguageProvider>
-  </QueryClientProvider>
+                {/* Catch-all 404 Route */}
+                <Route path="*" element={<NotFound />} />
+              </Routes>
+            </Suspense>
+          </BrowserRouter>
+        </TooltipProvider>
+      </LanguageProvider>
+    </QueryClientProvider>
+  </AppErrorBoundary>
 );
 
 export default App;

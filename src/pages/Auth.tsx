@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp";
 import { toast } from "sonner";
-import logoOnLight from "@/assets/logo-onlight.png";
+import { QurAppLockup } from "@/components/QurAppLogo";
 import { useSEO } from "@/hooks/useSEO";
 import { apiGatewayUrl } from "@/lib/api";
 
@@ -233,7 +233,7 @@ const Auth = () => {
           className="text-center mb-8"
         >
           <Link to="/" className="inline-block">
-            <img src={logoOnLight} alt="QurApp" className="h-12 mx-auto" />
+            <QurAppLockup size="lg" className="justify-center" />
           </Link>
         </motion.div>
 

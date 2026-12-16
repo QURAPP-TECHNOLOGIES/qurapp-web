@@ -2,7 +2,7 @@ import { useState, useEffect } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Menu, X, Moon, Sun, Heart, Sparkles, ChevronDown } from "lucide-react";
-import logo from "@/assets/logo.png";
+import { QurAppEmblem } from "@/components/QurAppLogo";
 import logoHsn from "@/assets/logo-hsn.png";
 import LanguageSwitcher from "@/components/LanguageSwitcher";
 import {
@@ -43,9 +43,9 @@ const Header = () => {
       return { title: "Hisnul Muslim", subtitle: "By QurApp", logoImg: logoHsn };
     }
     if (location.pathname.includes('/products/qurapp')) {
-      return { title: "QurApp", subtitle: "", logoImg: logo };
+      return { title: "QurApp", subtitle: "", logoImg: null };
     }
-    return { title: "QurApp", subtitle: "Technologies", logoImg: logo };
+    return { title: "QurApp", subtitle: "Technologies", logoImg: null };
   };
 
   const { title, subtitle, logoImg } = getBrandInfo();
@@ -57,11 +57,19 @@ const Header = () => {
           {/* Logo & Brand */}
           <Link to="/" className="flex items-center gap-2.5 group">
             <div className="relative flex items-center justify-center">
-              <img 
-                src={logoImg} 
-                alt={`${title} Logo`} 
-                className="h-9 w-auto transition-transform group-hover:scale-105"
-              />
+              {logoImg ? (
+                <img 
+                  src={logoImg} 
+                  alt={`${title} Logo`} 
+                  className="h-9 w-auto transition-transform group-hover:scale-105"
+                />
+              ) : (
+                <QurAppEmblem
+                  variant="badge"
+                  className="h-9 w-9 transition-transform group-hover:scale-105"
+                  aria-hidden="true"
+                />
+              )}
             </div>
             <div className="flex flex-col">
               <span className="font-display text-lg font-bold tracking-tight leading-none">

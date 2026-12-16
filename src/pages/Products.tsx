@@ -3,7 +3,8 @@ import Footer from "@/components/Footer";
 import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { BookOpen, Volume2, Bot, ArrowRight, CheckCircle2 } from "lucide-react";
+import { Volume2, Bot, ArrowRight, CheckCircle2 } from "lucide-react";
+import { QurAppEmblem } from "@/components/QurAppLogo";
 import { useSEO } from "@/hooks/useSEO";
 
 const Products = () => {
@@ -41,9 +42,11 @@ const Products = () => {
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center border border-border/60 rounded-3xl p-8 md:p-12 bg-card shadow-lg hover:border-primary/40 transition-all">
               <div className="lg:col-span-7 space-y-6">
                 <div className="flex items-center gap-3">
-                  <div className="w-12 h-12 rounded-xl bg-primary/10 flex items-center justify-center text-primary">
-                    <BookOpen className="w-6 h-6" />
-                  </div>
+                  <QurAppEmblem
+                    variant="badge"
+                    className="w-12 h-12 shrink-0 shadow-sm"
+                    aria-hidden="true"
+                  />
                   <div>
                     <h2 className="text-2xl font-bold font-display">QurApp</h2>
                     <p className="text-xs text-muted-foreground font-mono">Global Quran Social Platform</p>

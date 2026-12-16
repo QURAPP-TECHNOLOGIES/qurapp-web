@@ -5,9 +5,10 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
-  Sparkles, Heart, BookOpen, Volume2, Bot, ShieldCheck,
+  Sparkles, Heart, Volume2, Bot, ShieldCheck,
   Users, ArrowRight, CheckCircle2, Globe, Cpu, Award
 } from "lucide-react";
+import { QurAppEmblem } from "@/components/QurAppLogo";
 import { useSEO } from "@/hooks/useSEO";
 import { motion } from "framer-motion";
 import AnimatedHeroBackground from "@/components/hero/AnimatedHeroBackground";
@@ -133,9 +134,11 @@ const CompanyHome = () => {
                 <Card className="relative group overflow-hidden glass-premium hover-glow-border hover-lift cursor-pointer flex flex-col justify-between w-full transition-all duration-500">
                   <div>
                     <CardHeader>
-                      <div className="w-12 h-12 rounded-xl bg-primary/10 border border-primary/20 flex items-center justify-center text-primary mb-3 group-hover:scale-110 transition-transform">
-                        <BookOpen className="w-6 h-6" />
-                      </div>
+                      <QurAppEmblem
+                        variant="badge"
+                        className="w-12 h-12 shrink-0 mb-3 shadow-sm group-hover:scale-110 transition-transform"
+                        aria-hidden="true"
+                      />
                       <div className="flex items-center justify-between">
                         <CardTitle className="text-xl font-bold transition-colors group-hover:text-gold">QurApp</CardTitle>
                         <Badge variant="outline" className="text-[10px] uppercase font-semibold text-amber-500 border-amber-500/30 bg-amber-500/10">In Development</Badge>

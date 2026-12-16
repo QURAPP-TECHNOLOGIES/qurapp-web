@@ -21,7 +21,7 @@ const LanguageSwitcher = () => {
   };
 
   const handleReset = () => {
-    localStorage.removeItem("preferred-language");
+    localStorage.removeItem("qurapp-language");
     const browserLang = navigator.language.split("-")[0] as Language;
     const supportedLang = languages.find((l) => l.code === browserLang);
     setLanguage(supportedLang ? browserLang : "en");
