@@ -36,6 +36,7 @@ import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
 import { fetchWithAuth, apiGatewayUrl } from "@/lib/api";
+import { ConfirmDialog } from "@/components/dashboard/shell/ConfirmDialog";
 
 export interface QurAppFeature {
   feature_id: string;
@@ -93,6 +94,13 @@ export const QurAppFeatureRegistryManager: React.FC = () => {
   const [dialogOpen, setDialogOpen] = useState<boolean>(false);
   const [editingFeature, setEditingFeature] = useState<QurAppFeature | null>(null);
   const [saving, setSaving] = useState<boolean>(false);
+  const [pendingDeleteFeature, setPendingDeleteFeature] = useState<{
+    featureId: string;
+    title: string;
+  } | null>(null);
+  const [deletingFeature, setDeletingFeature] = useState<boolean>(false);
+  const [confirmSeedOpen, setConfirmSeedOpen] = useState<boolean>(false);
+  const [seedingDefaults, setSeedingDefaults] = useState<boolean>(false);
 
   // Form State
   const [formFeatureId, setFormFeatureId] = useState<string>("");
@@ -121,10 +129,10 @@ export const QurAppFeatureRegistryManager: React.FC = () => {
         const data = await res.json();
         setFeatures(data.features || []);
       }
-    } catch (e: any) {
+    } catch (e: unknown) {
       toast({
         title: "Failed to load features",
-        description: e.message || String(e),
+        description: e instanceof Error ? e.message : String(e),
         variant: "destructive",
       });
     } finally {
@@ -242,10 +250,10 @@ export const QurAppFeatureRegistryManager: React.FC = () => {
       } else {
         throw new Error("Server failed to save feature.");
       }
-    } catch (e: any) {
+    } catch (e: unknown) {
       toast({
         title: "Save Failed",
-        description: e.message || String(e),
+        description: e instanceof Error ? e.message : String(e),
         variant: "destructive",
       });
     } finally {
@@ -253,8 +261,14 @@ export const QurAppFeatureRegistryManager: React.FC = () => {
     }
   };
 
-  const handleDeleteFeature = async (featureId: string, title: string) => {
-    if (!window.confirm(`Are you sure you want to delete feature "${title}" (${featureId})?`)) return;
+  const handleDeleteFeature = (featureId: string, title: string) => {
+    setPendingDeleteFeature({ featureId, title });
+  };
+
+  const confirmDeleteFeature = async () => {
+    if (!pendingDeleteFeature) return;
+    const { featureId, title } = pendingDeleteFeature;
+    setDeletingFeature(true);
 
     try {
       let res = await fetchWithAuth(`${apiGatewayUrl}/api/v1/mentor/admin/features/${encodeURIComponent(featureId)}`, {
@@ -271,14 +285,19 @@ export const QurAppFeatureRegistryManager: React.FC = () => {
           title: "Feature Deleted",
           description: `Removed ${title} from registry.`,
         });
+        setPendingDeleteFeature(null);
         fetchFeatures();
+      } else {
+        throw new Error(`Failed to delete feature (HTTP ${res.status})`);
       }
-    } catch (e: any) {
+    } catch (e: unknown) {
       toast({
         title: "Delete Failed",
-        description: e.message || String(e),
+        description: e instanceof Error ? e.message : String(e),
         variant: "destructive",
       });
+    } finally {
+      setDeletingFeature(false);
     }
   };
 
@@ -295,13 +314,17 @@ export const QurAppFeatureRegistryManager: React.FC = () => {
         title: updated.is_active ? "Feature Activated" : "Feature Deactivated",
         description: `${feat.title} is now ${updated.is_active ? "active for AI recommendations" : "disabled"}.`,
       });
-    } catch (e: any) {
+    } catch {
       fetchFeatures();
     }
   };
 
-  const handleSeedDefaults = async () => {
-    if (!window.confirm("Re-seed default canonical QurApp features into PostgreSQL?")) return;
+  const handleSeedDefaults = () => {
+    setConfirmSeedOpen(true);
+  };
+
+  const confirmSeedDefaults = async () => {
+    setSeedingDefaults(true);
     try {
       let res = await fetchWithAuth(`${apiGatewayUrl}/api/v1/mentor/admin/features/seed`, {
         method: "POST",
@@ -316,10 +339,19 @@ export const QurAppFeatureRegistryManager: React.FC = () => {
           title: "Defaults Seeded",
           description: "Default QurApp features synced with PostgreSQL.",
         });
+        setConfirmSeedOpen(false);
         fetchFeatures();
+      } else {
+        throw new Error(`Failed to seed defaults (HTTP ${res.status})`);
       }
-    } catch (e: any) {
-      toast({ title: "Seed Error", description: String(e), variant: "destructive" });
+    } catch (e: unknown) {
+      toast({
+        title: "Seed Error",
+        description: e instanceof Error ? e.message : String(e),
+        variant: "destructive",
+      });
+    } finally {
+      setSeedingDefaults(false);
     }
   };
 
@@ -391,12 +423,12 @@ export const QurAppFeatureRegistryManager: React.FC = () => {
       {/* Filter and Search Bar */}
       <div className="flex flex-col sm:flex-row items-center gap-3">
         <div className="relative flex-1 w-full">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
+          <Search className="absolute start-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
           <Input
             placeholder="Search features by ID, title, or capabilities..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="pl-9 text-xs h-9"
+            className="ps-9 text-xs h-9"
           />
         </div>
         <div className="flex items-center gap-1.5 overflow-x-auto w-full sm:w-auto pb-1 sm:pb-0">
@@ -748,6 +780,35 @@ export const QurAppFeatureRegistryManager: React.FC = () => {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <ConfirmDialog
+        open={Boolean(pendingDeleteFeature)}
+        onOpenChange={(open) => {
+          if (!open && !deletingFeature) setPendingDeleteFeature(null);
+        }}
+        title="Delete Registry Feature"
+        description={
+          pendingDeleteFeature
+            ? `Are you sure you want to delete feature "${pendingDeleteFeature.title}" (${pendingDeleteFeature.featureId})?`
+            : ""
+        }
+        confirmLabel="Delete Feature"
+        variant="destructive"
+        loading={deletingFeature}
+        onConfirm={() => void confirmDeleteFeature()}
+      />
+
+      <ConfirmDialog
+        open={confirmSeedOpen}
+        onOpenChange={(open) => {
+          if (!open && !seedingDefaults) setConfirmSeedOpen(false);
+        }}
+        title="Re-seed Default Features"
+        description="Re-seed default canonical QurApp features into PostgreSQL?"
+        confirmLabel="Re-seed Defaults"
+        loading={seedingDefaults}
+        onConfirm={() => void confirmSeedDefaults()}
+      />
     </div>
   );
 };

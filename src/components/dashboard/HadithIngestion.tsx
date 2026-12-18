@@ -213,10 +213,10 @@ export function HadithIngestion() {
         const data = await res.json();
         throw new Error(data?.message || "Failed to start Hadith indexing.");
       }
-    } catch (e: any) {
+    } catch (e: unknown) {
       toast({
         title: "Indexing Failed",
-        description: e.message || String(e),
+        description: e instanceof Error ? e.message : String(e),
         variant: "destructive",
       });
     } finally {
@@ -290,10 +290,10 @@ export function HadithIngestion() {
         const data = await res.json();
         throw new Error(data?.message || "Failed to start Hadith ingestion.");
       }
-    } catch (e: any) {
+    } catch (e: unknown) {
       toast({
         title: "Ingestion Failed",
-        description: e.message || String(e),
+        description: e instanceof Error ? e.message : String(e),
         variant: "destructive",
       });
     } finally {
@@ -428,7 +428,7 @@ export function HadithIngestion() {
           <div className="overflow-x-auto">
             <table className="w-full text-xs">
               <thead>
-                <tr className="border-b text-muted-foreground text-left">
+                <tr className="border-b text-muted-foreground text-start">
                   <th className="pb-2 font-medium">Source / Provider</th>
                   <th className="pb-2 font-medium">QurAI Role</th>
                   <th className="pb-2 font-medium">Lineage / Upstream</th>

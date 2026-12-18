@@ -31,6 +31,74 @@ import {
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
 import { fetchWithAuth, apiGatewayUrl } from "@/lib/api";
+import { getErrorMessage } from "@/lib/errors";
+
+type GovernanceTabId =
+  | "identity"
+  | "capabilities"
+  | "sources"
+  | "disclosures"
+  | "revisions"
+  | "runtime";
+
+interface GovernanceCapability {
+  id: string;
+  name: string;
+  status: string;
+  category?: string;
+  description?: string;
+  dependencies?: string[];
+}
+
+interface GovernanceKnowledgeSource {
+  title: string;
+  authorityLevel?: string;
+  author?: string;
+  description?: string;
+  coverage?: string;
+  updatePolicy?: string;
+}
+
+interface GovernanceIdentityData {
+  name?: string;
+  role?: string;
+  mission?: string;
+  public_description?: string;
+  supported_languages?: string[];
+  public_limitations?: string[];
+  privacy_policy?: string;
+  architecture_description?: string;
+  nonCapabilities?: string[];
+  capabilities?: GovernanceCapability[];
+  knowledgeSources?: GovernanceKnowledgeSource[];
+}
+
+interface GovernanceDisclosuresData {
+  BASIC?: string;
+  PRODUCT?: string;
+  TECHNICAL?: string;
+}
+
+interface GovernanceRecordItem {
+  identity_data?: GovernanceIdentityData;
+  capabilities_data?: GovernanceCapability[];
+  knowledge_sources_data?: GovernanceKnowledgeSource[];
+  disclosures_data?: GovernanceDisclosuresData;
+}
+
+interface GovernanceActiveResponse {
+  activeRevision?: number;
+  resolvedIdentity?: GovernanceIdentityData;
+  record?: GovernanceRecordItem;
+}
+
+interface GovernanceDraft {
+  id: string;
+  identity_data: GovernanceIdentityData;
+  capabilities_data: GovernanceCapability[];
+  knowledge_sources_data: GovernanceKnowledgeSource[];
+  disclosures_data: GovernanceDisclosuresData;
+}
 
 export interface GovernanceRevision {
   id: string;
@@ -68,15 +136,15 @@ export interface RuntimeHealth {
 
 export const QurAIGovernanceConsole: React.FC = () => {
   const { toast } = useToast();
-  const [activeTab, setActiveTab] = useState<"identity" | "capabilities" | "sources" | "disclosures" | "revisions" | "runtime">("identity");
-  const [activeRecord, setActiveRecord] = useState<any>(null);
+  const [activeTab, setActiveTab] = useState<GovernanceTabId>("identity");
+  const [activeRecord, setActiveRecord] = useState<GovernanceActiveResponse | null>(null);
   const [revisions, setRevisions] = useState<GovernanceRevision[]>([]);
   const [runtimeHealth, setRuntimeHealth] = useState<RuntimeHealth | null>(null);
   const [loading, setLoading] = useState(false);
 
   // Edit / Draft Dialog State
   const [isDraftDialogOpen, setIsDraftDialogOpen] = useState(false);
-  const [editingDraft, setEditingDraft] = useState<any>(null);
+  const [editingDraft, setEditingDraft] = useState<GovernanceDraft | null>(null);
   const [draftSummary, setDraftSummary] = useState("");
 
   const loadGovernanceData = async () => {
@@ -123,10 +191,10 @@ export const QurAIGovernanceConsole: React.FC = () => {
         const data = await healthRes.json();
         setRuntimeHealth(data);
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       toast({
         title: "Governance Data Load Error",
-        description: err.message || "Failed to load governance registry records.",
+        description: getErrorMessage(err, "Failed to load governance registry records."),
         variant: "destructive",
       });
     } finally {
@@ -152,6 +220,7 @@ export const QurAIGovernanceConsole: React.FC = () => {
   };
 
   const handleSaveDraft = async () => {
+    if (!editingDraft) return;
     try {
       let res = await fetchWithAuth(
         `${apiGatewayUrl}/api/v1/mentor/admin/governance/drafts`,
@@ -197,10 +266,10 @@ export const QurAIGovernanceConsole: React.FC = () => {
         const data = await res.json();
         throw new Error(data.detail || "Failed to create draft");
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       toast({
         title: "Draft Creation Failed",
-        description: err.message,
+        description: getErrorMessage(err, "Failed to create draft"),
         variant: "destructive",
       });
     }
@@ -235,10 +304,10 @@ export const QurAIGovernanceConsole: React.FC = () => {
         const data = await res.json();
         throw new Error(data.detail || "Failed to activate revision");
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       toast({
         title: "Activation Error",
-        description: err.message,
+        description: getErrorMessage(err, "Failed to activate revision"),
         variant: "destructive",
       });
     }
@@ -278,7 +347,7 @@ export const QurAIGovernanceConsole: React.FC = () => {
             disabled={loading}
             className="border-border/60 hover:bg-muted/50"
           >
-            <RefreshCw className={`h-4 w-4 mr-2 ${loading ? "animate-spin" : ""}`} />
+            <RefreshCw className={`h-4 w-4 me-2 ${loading ? "animate-spin" : ""}`} />
             Refresh
           </Button>
           <Button
@@ -286,7 +355,7 @@ export const QurAIGovernanceConsole: React.FC = () => {
             onClick={handleCreateDraft}
             className="bg-emerald-600 hover:bg-emerald-500 text-white shadow-sm"
           >
-            <Plus className="h-4 w-4 mr-1.5" />
+            <Plus className="h-4 w-4 me-1.5" />
             New Draft Revision
           </Button>
         </div>
@@ -307,20 +376,22 @@ export const QurAIGovernanceConsole: React.FC = () => {
 
       {/* Tabs Navigation */}
       <div className="flex flex-wrap gap-2 border-b border-border/60 pb-3">
-        {[
-          { id: "identity", label: "Identity & Mission", icon: Sparkles },
-          { id: "capabilities", label: "Declared Capabilities", icon: Layers },
-          { id: "sources", label: "Knowledge Sources", icon: BookOpen },
-          { id: "disclosures", label: "Approved Disclosures", icon: Eye },
-          { id: "runtime", label: "Runtime Health", icon: Activity },
-          { id: "revisions", label: "Audit & Revisions", icon: History },
-        ].map((tab) => {
+        {(
+          [
+            { id: "identity", label: "Identity & Mission", icon: Sparkles },
+            { id: "capabilities", label: "Declared Capabilities", icon: Layers },
+            { id: "sources", label: "Knowledge Sources", icon: BookOpen },
+            { id: "disclosures", label: "Approved Disclosures", icon: Eye },
+            { id: "runtime", label: "Runtime Health", icon: Activity },
+            { id: "revisions", label: "Audit & Revisions", icon: History },
+          ] as Array<{ id: GovernanceTabId; label: string; icon: React.ComponentType<{ className?: string }> }>
+        ).map((tab) => {
           const Icon = tab.icon;
           const isActive = activeTab === tab.id;
           return (
             <button
               key={tab.id}
-              onClick={() => setActiveTab(tab.id as any)}
+              onClick={() => setActiveTab(tab.id)}
               className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-medium transition-all ${isActive
                   ? "bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 shadow-sm"
                   : "text-muted-foreground hover:bg-muted/40 hover:text-foreground"
@@ -407,7 +478,7 @@ export const QurAIGovernanceConsole: React.FC = () => {
       {/* TAB 2: CAPABILITIES */}
       {activeTab === "capabilities" && (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {(resolvedIdentity.capabilities || []).map((cap: any) => {
+          {(resolvedIdentity.capabilities || []).map((cap: GovernanceCapability) => {
             const isDegraded = cap.status === "DEGRADED";
             const isAvailable = cap.status === "AVAILABLE";
             return (
@@ -451,7 +522,7 @@ export const QurAIGovernanceConsole: React.FC = () => {
       {/* TAB 3: SOURCES */}
       {activeTab === "sources" && (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {(resolvedIdentity.knowledgeSources || []).map((src: any, idx: number) => (
+          {(resolvedIdentity.knowledgeSources || []).map((src: GovernanceKnowledgeSource, idx: number) => (
             <Card key={idx} className="border-border/60 bg-card/60">
               <CardHeader className="pb-2">
                 <div className="flex items-start justify-between gap-2">
@@ -580,7 +651,7 @@ export const QurAIGovernanceConsole: React.FC = () => {
           </CardHeader>
           <CardContent className="text-xs">
             <div className="overflow-x-auto">
-              <table className="w-full text-left">
+              <table className="w-full text-start">
                 <thead>
                   <tr className="border-b border-border/40 text-muted-foreground text-[11px]">
                     <th className="pb-2.5 font-medium">Revision</th>
@@ -588,7 +659,7 @@ export const QurAIGovernanceConsole: React.FC = () => {
                     <th className="pb-2.5 font-medium">Change Summary</th>
                     <th className="pb-2.5 font-medium">Author</th>
                     <th className="pb-2.5 font-medium">Created At</th>
-                    <th className="pb-2.5 font-medium text-right">Action</th>
+                    <th className="pb-2.5 font-medium text-end">Action</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border/30">
@@ -613,7 +684,7 @@ export const QurAIGovernanceConsole: React.FC = () => {
                       <td className="py-3 text-muted-foreground text-[11px]">
                         {rev.created_at ? new Date(rev.created_at).toLocaleString() : "—"}
                       </td>
-                      <td className="py-3 text-right">
+                      <td className="py-3 text-end">
                         {rev.status === "DRAFT" && (
                           <Button
                             size="sm"
@@ -621,7 +692,7 @@ export const QurAIGovernanceConsole: React.FC = () => {
                             className="h-7 text-xs border-emerald-500/30 text-emerald-400 hover:bg-emerald-500/10"
                             onClick={() => handleActivateRevision(rev.id)}
                           >
-                            <Check className="h-3.5 w-3.5 mr-1" />
+                            <Check className="h-3.5 w-3.5 me-1" />
                             Activate
                           </Button>
                         )}

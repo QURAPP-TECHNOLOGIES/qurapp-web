@@ -19,7 +19,11 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { useToast } from "@/hooks/use-toast";
-import { fetchWithAuth } from "@/lib/api";
+import { apiGatewayUrl, fetchWithAuth } from "@/lib/api";
+import { getErrorMessage } from "@/lib/errors";
+import { useLanguage } from "@/i18n/LanguageContext";
+import { formatLocaleDateTime } from "@/lib/localeFormat";
+import { ConfirmDialog } from "@/components/dashboard/shell/ConfirmDialog";
 
 type DonationRecord = {
   id: string;
@@ -41,9 +45,11 @@ export function DonationManagement() {
   const [methodFilter, setMethodFilter] = useState("all");
   const [approvingId, setApprovingId] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<"transactions" | "analytics">("transactions");
+  const [pendingDeleteDonationId, setPendingDeleteDonationId] = useState<string | null>(null);
+  const [deletingDonation, setDeletingDonation] = useState(false);
 
   const { toast } = useToast();
-  const apiGatewayUrl = import.meta.env.VITE_API_URL || "http://localhost:8080";
+  const { language } = useLanguage();
 
   const fetchDonations = useCallback(async () => {
     setLoading(true);
@@ -55,17 +61,17 @@ export function DonationManagement() {
       } else {
         throw new Error("Failed to fetch donation records.");
       }
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error("Error fetching donations:", error);
       toast({
         title: "Error Loading Donations",
-        description: error?.message || String(error),
+        description: getErrorMessage(error),
         variant: "destructive",
       });
     } finally {
       setLoading(false);
     }
-  }, [apiGatewayUrl, toast]);
+  }, [toast]);
 
   useEffect(() => {
     fetchDonations();
@@ -90,10 +96,10 @@ export function DonationManagement() {
       } else {
         throw new Error("Failed to approve transaction.");
       }
-    } catch (error: any) {
+    } catch (error: unknown) {
       toast({
         title: "Approval Failed",
-        description: error?.message || String(error),
+        description: getErrorMessage(error),
         variant: "destructive",
       });
     } finally {
@@ -101,8 +107,14 @@ export function DonationManagement() {
     }
   };
 
-  const handleDeleteDonation = async (id: string) => {
-    if (!confirm("Are you sure you want to permanently delete this donation record?")) return;
+  const handleDeleteDonation = (id: string) => {
+    setPendingDeleteDonationId(id);
+  };
+
+  const confirmDeleteDonation = async () => {
+    if (!pendingDeleteDonationId) return;
+    const id = pendingDeleteDonationId;
+    setDeletingDonation(true);
     try {
       const res = await fetchWithAuth(`${apiGatewayUrl}/api/v1/donations/${id}`, {
         method: "DELETE"
@@ -114,15 +126,18 @@ export function DonationManagement() {
           title: "Record Deleted",
           description: "Donation transaction record removed successfully.",
         });
+        setPendingDeleteDonationId(null);
       } else {
         throw new Error("Failed to remove record.");
       }
-    } catch (error: any) {
+    } catch (error: unknown) {
       toast({
         title: "Delete Failed",
-        description: error?.message || String(error),
+        description: error instanceof Error ? error.message : String(error),
         variant: "destructive",
       });
+    } finally {
+      setDeletingDonation(false);
     }
   };
 
@@ -135,17 +150,8 @@ export function DonationManagement() {
   };
 
   const formatDate = (dateStr: string) => {
-    try {
-      return new Date(dateStr).toLocaleDateString("en-US", {
-        year: "numeric",
-        month: "short",
-        day: "numeric",
-        hour: "2-digit",
-        minute: "2-digit",
-      });
-    } catch {
-      return dateStr;
-    }
+    const formatted = formatLocaleDateTime(dateStr, language);
+    return formatted === "—" ? dateStr : formatted;
   };
 
   // Metrics Calculations (normalize rate $1 = ₦1,380)
@@ -290,12 +296,12 @@ export function DonationManagement() {
 
           <div className="flex flex-col sm:flex-row items-center gap-4 bg-muted/30 p-4 rounded-xl border border-border/60">
             <div className="relative w-full sm:w-72">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+              <Search className="absolute start-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
               <Input
                 placeholder="Search donor name, email or reference..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="pl-9 bg-background h-9 text-xs"
+                className="ps-9 bg-background h-9 text-xs"
               />
             </div>
 
@@ -343,24 +349,25 @@ export function DonationManagement() {
             </div>
           ) : (
             <div className="rounded-xl border border-border overflow-hidden bg-card">
-              <table className="w-full text-left text-xs">
+              <table className="w-full text-start text-xs">
+                <caption className="sr-only">Donations ledger</caption>
                 <thead className="bg-muted/50 border-b border-border text-muted-foreground uppercase text-[10px] tracking-wider font-semibold">
                   <tr>
-                    <th className="p-3.5">Donor</th>
-                    <th className="p-3.5">Amount</th>
-                    <th className="p-3.5">Method</th>
-                    <th className="p-3.5">Reference</th>
-                    <th className="p-3.5">Date</th>
-                    <th className="p-3.5">Status</th>
-                    <th className="p-3.5 text-right">Actions</th>
+                    <th scope="col" className="p-3.5">Donor</th>
+                    <th scope="col" className="p-3.5">Amount</th>
+                    <th scope="col" className="p-3.5">Method</th>
+                    <th scope="col" className="p-3.5">Reference</th>
+                    <th scope="col" className="p-3.5">Date</th>
+                    <th scope="col" className="p-3.5">Status</th>
+                    <th scope="col" className="p-3.5 text-end">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border/50">
                   {filteredDonations.map((item) => (
                     <tr key={item.id} className="hover:bg-muted/10">
                       <td className="p-3.5">
-                        <div className="font-semibold text-foreground">{item.name || "Anonymous Sender"}</div>
-                        <div className="text-[10px] text-muted-foreground">{item.email || "No Email"}</div>
+                        <div dir="auto" className="font-semibold text-foreground">{item.name || "Anonymous Sender"}</div>
+                        <div dir="ltr" className="text-[10px] text-muted-foreground">{item.email || "No Email"}</div>
                       </td>
                       <td className="p-3.5 font-bold font-display text-foreground">
                         {item.currency} {item.amount.toLocaleString()}
@@ -369,9 +376,11 @@ export function DonationManagement() {
                         {item.paymentMethod === "nowpayments" ? "Crypto (NOWPayments)" : item.paymentMethod.replace("_", " ")}
                       </td>
                       <td className="p-3.5 font-mono text-[10px] flex items-center gap-1.5">
-                        <span className="truncate max-w-[120px] block">{item.reference || "N/A"}</span>
+                        <span dir="ltr" className="truncate max-w-[120px] block">{item.reference || "N/A"}</span>
                         {item.reference && (
                           <button
+                            type="button"
+                            aria-label="Copy payment reference"
                             onClick={() => copyToClipboard(item.reference!, "Reference")}
                             className="text-muted-foreground hover:text-foreground transition-colors p-1"
                           >
@@ -400,7 +409,7 @@ export function DonationManagement() {
                           {item.status}
                         </Badge>
                       </td>
-                      <td className="p-3.5 text-right space-x-2">
+                      <td className="p-3.5 text-end space-x-2">
                         {item.status === "pending" && (
                           <Button
                             size="sm"
@@ -418,6 +427,7 @@ export function DonationManagement() {
                         <Button
                           variant="ghost"
                           size="icon"
+                          aria-label={`Delete donation from ${item.name || "Anonymous Sender"}`}
                           onClick={() => handleDeleteDonation(item.id)}
                           className="h-7 w-7 text-muted-foreground hover:text-destructive hover:bg-destructive/10"
                         >
@@ -432,6 +442,19 @@ export function DonationManagement() {
           )}
         </>
       )}
+
+      <ConfirmDialog
+        open={Boolean(pendingDeleteDonationId)}
+        onOpenChange={(open) => {
+          if (!open && !deletingDonation) setPendingDeleteDonationId(null);
+        }}
+        title="Delete Donation Record"
+        description="Are you sure you want to permanently delete this donation record? This action cannot be undone."
+        confirmLabel="Delete Record"
+        variant="destructive"
+        loading={deletingDonation}
+        onConfirm={() => void confirmDeleteDonation()}
+      />
     </div>
   );
 }

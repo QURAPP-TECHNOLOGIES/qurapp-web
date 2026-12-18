@@ -253,9 +253,13 @@ export function parseShareKind(raw?: string | string[] | null): ShareKind {
 
 export function sanitizeIdParam(raw?: string | string[] | null): string {
   const val = Array.isArray(raw) ? raw[0] : raw;
-  return String(val || '')
-    .trim()
-    .replace(/[\u0000-\u001F\u007F<>'"]/g, '')
+  return Array.from(String(val || '').trim())
+    .filter((ch) => {
+      const code = ch.charCodeAt(0);
+      return code >= 0x20 && code !== 0x7f;
+    })
+    .join('')
+    .replace(/[<>'"]/g, '')
     .slice(0, 128);
 }
 
@@ -624,7 +628,14 @@ export async function resolveSharePreview(
     } else if (book) {
       hadithPath += `/${encodeURIComponent(book)}`;
     }
-    const hadithRes = await fetchPreviewJson<any>(hadithPath);
+    interface HadithPreviewPayload extends Partial<SharePreviewData> {
+      hadithNumber?: string | number;
+      collectionName?: string;
+      englishText?: string;
+      bookTitle?: string;
+      compiler?: string;
+    }
+    const hadithRes = await fetchPreviewJson<HadithPreviewPayload>(hadithPath);
     if (hadithRes.ok && hadithRes.data) {
       const d = hadithRes.data;
       const preview: SharePreviewData = {
@@ -649,7 +660,14 @@ export async function resolveSharePreview(
     const bookUrl = page && /^\d+$/.test(page)
       ? `${DEFAULT_API_BASE_URL}/api/v1/knowledge/books/public-preview/${encId}?page=${encodeURIComponent(page)}`
       : `${DEFAULT_API_BASE_URL}/api/v1/knowledge/books/public-preview/${encId}`;
-    const bookRes = await fetchPreviewJson<any>(bookUrl);
+    interface BookPreviewPayload extends Partial<SharePreviewData> {
+      title?: string;
+      description?: string;
+      chapterTitle?: string;
+      author?: string;
+      photoUrl?: string | null;
+    }
+    const bookRes = await fetchPreviewJson<BookPreviewPayload>(bookUrl);
     if (bookRes.ok && bookRes.data) {
       const d = bookRes.data;
       const preview: SharePreviewData = {

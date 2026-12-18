@@ -14,23 +14,29 @@ import { zh } from "./zh";
 import { ja } from "./ja";
 import { hi } from "./hi";
 import type { Language } from "../types";
+import {
+  dashboardTranslations,
+  type DashboardTranslations,
+} from "../dashboardTranslations";
 
-export type TranslationKeys = typeof en;
+export type TranslationKeys = typeof en & {
+  dashboard: DashboardTranslations;
+};
 
 export const translations: Record<Language, TranslationKeys> = {
-  en,
-  ar,
-  fr,
-  id,
-  ur,
-  tr,
-  ms,
-  bn,
-  fa,
-  es,
-  de,
-  ru,
-  zh,
-  ja,
-  hi,
+  en: { ...en, dashboard: dashboardTranslations.en },
+  ar: { ...ar, dashboard: dashboardTranslations.ar },
+  fr: { ...fr, dashboard: dashboardTranslations.fr },
+  id: { ...id, dashboard: dashboardTranslations.id },
+  ur: { ...ur, dashboard: dashboardTranslations.ur },
+  tr: { ...tr, dashboard: dashboardTranslations.tr },
+  ms: { ...ms, dashboard: dashboardTranslations.ms },
+  bn: { ...bn, dashboard: dashboardTranslations.bn },
+  fa: { ...fa, dashboard: dashboardTranslations.fa },
+  es: { ...es, dashboard: dashboardTranslations.es },
+  de: { ...de, dashboard: dashboardTranslations.de },
+  ru: { ...ru, dashboard: dashboardTranslations.ru },
+  zh: { ...zh, dashboard: dashboardTranslations.zh },
+  ja: { ...ja, dashboard: dashboardTranslations.ja },
+  hi: { ...hi, dashboard: dashboardTranslations.hi },
 };

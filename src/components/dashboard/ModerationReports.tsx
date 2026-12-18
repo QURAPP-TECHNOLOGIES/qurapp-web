@@ -1,4 +1,5 @@
-import { useState, useEffect, useCallback } from "react";
+import { useMemo, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   ShieldAlert,
@@ -39,7 +40,7 @@ import {
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { StatsCard } from "@/components/dashboard/StatsCard";
-import { fetchWithAuth, apiGatewayUrl } from "@/lib/api";
+import { adminGet, adminPatch, adminQueryKeys } from "@/lib/adminApi";
 
 interface Report {
   id: string;
@@ -50,7 +51,7 @@ interface Report {
   subcategory?: string;
   description?: string;
   evidenceUrls?: string[];
-  metadata?: Record<string, any>;
+  metadata?: Record<string, unknown>;
   status: "pending" | "reviewed" | "actioned" | "dismissed";
   resolution?: string;
   resolvedBy?: string;
@@ -71,17 +72,7 @@ interface ReportStats {
 }
 
 export function ModerationReports() {
-  const [reports, setReports] = useState<Report[]>([]);
-  const [stats, setStats] = useState<ReportStats>({
-    total: 0,
-    pending: 0,
-    actioned: 0,
-    dismissed: 0,
-    reviewed: 0,
-    velocityAlerts: 0,
-    urgent: 0,
-  });
-  const [isLoading, setIsLoading] = useState(false);
+  const queryClient = useQueryClient();
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [targetTypeFilter, setTargetTypeFilter] = useState<string>("all");
@@ -91,49 +82,43 @@ export function ModerationReports() {
   const [selectedReport, setSelectedReport] = useState<Report | null>(null);
   const [actionType, setActionType] = useState<"actioned" | "dismissed" | "reviewed">("actioned");
   const [resolutionNote, setResolutionNote] = useState("");
-  const [isSubmittingAction, setIsSubmittingAction] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
 
-  const fetchStats = useCallback(async () => {
-    try {
-      const res = await fetchWithAuth(`${apiGatewayUrl}/api/v1/admin/reports/stats`);
-      if (res.ok) {
-        const data = await res.json();
-        if (data.stats) {
-          setStats(data.stats);
-        }
-      }
-    } catch (err) {
-      console.error("Failed to load moderation stats:", err);
-    }
-  }, []);
+  const statsQuery = useQuery({
+    queryKey: adminQueryKeys.reportStats(),
+    queryFn: ({ signal }) =>
+      adminGet<{ stats?: ReportStats }>("/api/v1/admin/reports/stats", undefined, signal),
+  });
 
-  const fetchReports = useCallback(async () => {
-    setIsLoading(true);
-    try {
-      const params = new URLSearchParams();
-      if (statusFilter !== "all") params.append("status", statusFilter);
-      if (targetTypeFilter !== "all") params.append("targetType", targetTypeFilter);
-      if (priorityFilter !== "all") params.append("priority", priorityFilter);
-      if (searchQuery.trim()) params.append("q", searchQuery.trim());
-      params.append("limit", "50");
+  const stats: ReportStats = statsQuery.data?.stats ?? {
+    total: 0,
+    pending: 0,
+    actioned: 0,
+    dismissed: 0,
+    reviewed: 0,
+    velocityAlerts: 0,
+    urgent: 0,
+  };
 
-      const res = await fetchWithAuth(`${apiGatewayUrl}/api/v1/admin/reports?${params.toString()}`);
-      if (res.ok) {
-        const data = await res.json();
-        setReports(data.reports || []);
-      }
-    } catch (err) {
-      console.error("Failed to fetch moderation reports:", err);
-    } finally {
-      setIsLoading(false);
-    }
-  }, [statusFilter, targetTypeFilter, priorityFilter, searchQuery]);
+  const reportFilters = useMemo(
+    () => ({
+      status: statusFilter !== "all" ? statusFilter : undefined,
+      targetType: targetTypeFilter !== "all" ? targetTypeFilter : undefined,
+      priority: priorityFilter !== "all" ? priorityFilter : undefined,
+      q: searchQuery.trim() || undefined,
+      limit: 50,
+    }),
+    [statusFilter, targetTypeFilter, priorityFilter, searchQuery],
+  );
 
-  useEffect(() => {
-    fetchStats();
-    fetchReports();
-  }, [fetchStats, fetchReports]);
+  const reportsQuery = useQuery({
+    queryKey: adminQueryKeys.reports(reportFilters),
+    queryFn: ({ signal }) =>
+      adminGet<{ reports?: Report[] }>("/api/v1/admin/reports", reportFilters, signal),
+  });
+
+  const reports = reportsQuery.data?.reports ?? [];
+  const isLoading = reportsQuery.isFetching || statsQuery.isFetching;
 
   const handleOpenActionModal = (report: Report, defaultAction: "actioned" | "dismissed" | "reviewed" = "actioned") => {
     setSelectedReport(report);
@@ -142,35 +127,39 @@ export function ModerationReports() {
     setActionError(null);
   };
 
-  const handleResolveReport = async () => {
+  const resolveMutation = useMutation({
+    mutationFn: (vars: {
+      id: string;
+      action: "actioned" | "dismissed" | "reviewed";
+      resolution?: string;
+    }) =>
+      adminPatch(`/api/v1/admin/reports/${vars.id}`, {
+        action: vars.action,
+        resolution: vars.resolution,
+      }),
+    onSuccess: () => {
+      setSelectedReport(null);
+      setResolutionNote("");
+      void queryClient.invalidateQueries({ queryKey: adminQueryKeys.reportStats() });
+      void queryClient.invalidateQueries({ queryKey: ["admin", "reports"] });
+    },
+    onError: (err: unknown) => {
+      setActionError(
+        err instanceof Error ? err.message : "Failed to submit moderation decision.",
+      );
+    },
+  });
+
+  const isSubmittingAction = resolveMutation.isPending;
+
+  const handleResolveReport = () => {
     if (!selectedReport) return;
-    setIsSubmittingAction(true);
     setActionError(null);
-
-    try {
-      const res = await fetchWithAuth(`${apiGatewayUrl}/api/v1/admin/reports/${selectedReport.id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action: actionType,
-          resolution: resolutionNote.trim() || undefined,
-        }),
-      });
-
-      if (res.ok) {
-        setSelectedReport(null);
-        setResolutionNote("");
-        fetchReports();
-        fetchStats();
-      } else {
-        const errData = await res.json().catch(() => ({}));
-        setActionError(errData.message || "Failed to submit moderation decision.");
-      }
-    } catch (err: any) {
-      setActionError(err.message || "Network error while saving moderation decision.");
-    } finally {
-      setIsSubmittingAction(false);
-    }
+    resolveMutation.mutate({
+      id: selectedReport.id,
+      action: actionType,
+      resolution: resolutionNote.trim() || undefined,
+    });
   };
 
   const getPriorityBadge = (priority: string) => {
@@ -273,13 +262,13 @@ export function ModerationReports() {
       <div className="bg-card border border-border/50 rounded-2xl p-4 shadow-sm space-y-4">
         <div className="flex flex-col md:flex-row gap-3 items-stretch md:items-center justify-between">
           <div className="relative flex-1">
-            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+            <Search className="absolute start-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
             <Input
               type="search"
               placeholder="Search reports by description, target ID, reporter ID, or category..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="pl-10 h-10 rounded-xl bg-background/50"
+              className="ps-10 h-10 rounded-xl bg-background/50"
             />
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -325,10 +314,11 @@ export function ModerationReports() {
             <Button
               variant="outline"
               size="icon"
+              aria-label="Refresh moderation reports"
               className="h-10 w-10 rounded-xl"
               onClick={() => {
-                fetchStats();
-                fetchReports();
+                void statsQuery.refetch();
+                void reportsQuery.refetch();
               }}
               title="Refresh Reports"
             >
@@ -341,16 +331,17 @@ export function ModerationReports() {
       {/* Reports Table */}
       <div className="bg-card border border-border/50 rounded-2xl shadow-sm overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
+          <table className="w-full text-start text-sm">
+            <caption className="sr-only">Moderation reports</caption>
             <thead className="bg-muted/40 text-muted-foreground uppercase text-xs font-semibold border-b border-border/50">
               <tr>
-                <th className="px-6 py-4">Report Details</th>
-                <th className="px-4 py-4">Target</th>
-                <th className="px-4 py-4">Category</th>
-                <th className="px-4 py-4">Priority</th>
-                <th className="px-4 py-4">Status</th>
-                <th className="px-4 py-4">Submitted</th>
-                <th className="px-6 py-4 text-right">Actions</th>
+                <th scope="col" className="px-6 py-4">Report Details</th>
+                <th scope="col" className="px-4 py-4">Target</th>
+                <th scope="col" className="px-4 py-4">Category</th>
+                <th scope="col" className="px-4 py-4">Priority</th>
+                <th scope="col" className="px-4 py-4">Status</th>
+                <th scope="col" className="px-4 py-4">Submitted</th>
+                <th scope="col" className="px-6 py-4 text-end">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border/40">
@@ -382,11 +373,11 @@ export function ModerationReports() {
                           </div>
                         )}
                         <div className="min-w-0">
-                          <p className="font-medium text-foreground truncate">
+                          <p dir="auto" className="font-medium text-foreground truncate">
                             {report.description || "No description provided"}
                           </p>
                           <div className="flex items-center gap-2 text-xs text-muted-foreground truncate">
-                            <span>Reporter: <span className="font-mono">{report.reporterId}</span></span>
+                            <span>Reporter: <span dir="ltr" className="font-mono">{report.reporterId}</span></span>
                             {report.evidenceUrls && report.evidenceUrls.length > 0 && (
                               <span className="inline-flex items-center gap-1 text-[10px] text-primary bg-primary/10 px-1.5 py-0.5 rounded font-medium border border-primary/20">
                                 <Camera className="w-2.5 h-2.5" />
@@ -405,7 +396,7 @@ export function ModerationReports() {
                           {report.targetType}
                         </span>
                       </div>
-                      <p className="text-xs font-mono text-muted-foreground truncate max-w-[120px]" title={report.targetId}>
+                      <p dir="ltr" className="text-xs font-mono text-muted-foreground truncate max-w-[120px]" title={report.targetId}>
                         {report.targetId}
                       </p>
                     </td>
@@ -438,7 +429,7 @@ export function ModerationReports() {
                       })}
                     </td>
 
-                    <td className="px-6 py-4 text-right whitespace-nowrap">
+                    <td className="px-6 py-4 text-end whitespace-nowrap">
                       <div className="flex items-center justify-end gap-1.5">
                         <Button
                           size="sm"
@@ -542,7 +533,9 @@ export function ModerationReports() {
                 <Label htmlFor="action-type">Decision / Action</Label>
                 <Select
                   value={actionType}
-                  onValueChange={(val: any) => setActionType(val)}
+                  onValueChange={(val: string) =>
+                    setActionType(val as "actioned" | "dismissed" | "reviewed")
+                  }
                 >
                   <SelectTrigger id="action-type" className="rounded-xl">
                     <SelectValue />

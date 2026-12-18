@@ -123,7 +123,13 @@ export function initWebTelemetry(): void {
   Sentry.init({
     dsn,
     environment: import.meta.env.VITE_APP_ENV || import.meta.env.MODE || "production",
-    sendDefaultPii: false,
+    dataCollection: {
+      userInfo: false,
+      cookies: false,
+      httpHeaders: false,
+      httpBodies: [],
+      urlQueryParams: false,
+    },
     beforeSend(event) {
       if (event.message) {
         event.message = scrubSensitiveText(event.message);
@@ -154,7 +160,7 @@ export function initWebTelemetry(): void {
           event.request.query_string = "[REDACTED]";
         }
         if (event.request.cookies) {
-          event.request.cookies = "[REDACTED]";
+          event.request.cookies = { redacted: "[REDACTED]" };
         }
         if (event.request.data !== undefined) {
           event.request.data = scrubUnknown(event.request.data);

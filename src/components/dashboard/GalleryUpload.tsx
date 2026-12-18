@@ -337,10 +337,12 @@ export function GalleryUpload(): JSX.Element {
           xhr.send(brandedFile);
         });
 
-      } catch (error: any) {
+      } catch (error: unknown) {
         console.error(`Upload failed for ${item.file.name}:`, error);
         setUploadQueue(prev => prev.map(q =>
-          q.id === item.id ? { ...q, status: 'error', error: error.message } : q
+          q.id === item.id
+            ? { ...q, status: 'error', error: error instanceof Error ? error.message : String(error) }
+            : q
         ));
       }
     }
@@ -439,7 +441,7 @@ export function GalleryUpload(): JSX.Element {
                   </Button>
                 </div>
 
-                <div className="grid grid-cols-1 gap-3 max-h-[400px] overflow-y-auto pr-2 custom-scrollbar">
+                <div className="grid grid-cols-1 gap-3 max-h-[400px] overflow-y-auto pe-2 custom-scrollbar">
                   {uploadQueue.map((item) => (
                     <div
                       key={item.id}
@@ -531,6 +533,7 @@ export function GalleryUpload(): JSX.Element {
                               type="button"
                               variant="outline"
                               size="icon"
+                              aria-label="Copy uploaded image URL"
                               className="h-6 w-6"
                               onClick={() => copyToClipboard(item.uploadedUrl!, item.id)}
                             >
@@ -552,8 +555,9 @@ export function GalleryUpload(): JSX.Element {
 
                       <button
                         type="button"
+                        aria-label="Remove upload item"
                         onClick={() => removeItem(item.id)}
-                        className="opacity-0 group-hover:opacity-100 absolute -top-1 -right-1 h-5 w-5 rounded-full bg-destructive text-destructive-foreground flex items-center justify-center shadow-sm transition-opacity"
+                        className="opacity-0 group-hover:opacity-100 absolute -top-1 -end-1 h-5 w-5 rounded-full bg-destructive text-destructive-foreground flex items-center justify-center shadow-sm transition-opacity"
                         disabled={item.status === 'uploading'}
                       >
                         <X className="h-3 w-3" />
@@ -655,7 +659,7 @@ export function GalleryUpload(): JSX.Element {
               }}
               disabled={isUploading}
             >
-              <Plus className="mr-2 h-4 w-4" />
+              <Plus className="me-2 h-4 w-4" />
               Add More
             </Button>
           )}
@@ -666,12 +670,12 @@ export function GalleryUpload(): JSX.Element {
           >
             {isUploading ? (
               <>
-                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                <Loader2 className="me-2 h-4 w-4 animate-spin" />
                 Uploading Batch...
               </>
             ) : (
               <>
-                <Upload className="mr-2 h-4 w-4" />
+                <Upload className="me-2 h-4 w-4" />
                 {uploadQueue.length > 1 ? `Upload ${uploadQueue.length} Files` : 'Upload Photo'}
               </>
             )}

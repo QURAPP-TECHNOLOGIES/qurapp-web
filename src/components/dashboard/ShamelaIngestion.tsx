@@ -24,6 +24,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
 import { useToast } from "@/hooks/use-toast";
 import { fetchWithAuth, apiGatewayUrl } from "@/lib/api";
+import { ConfirmDialog } from "@/components/dashboard/shell/ConfirmDialog";
 
 type JobStatus = {
   status: 'idle' | 'running' | 'stopping' | 'stopped' | 'failed' | 'completed';
@@ -59,6 +60,7 @@ export function ShamelaIngestion() {
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [startingJob, setStartingJob] = useState(false);
   const [stoppingJob, setStoppingJob] = useState(false);
+  const [confirmStopOpen, setConfirmStopOpen] = useState(false);
   const [now, setNow] = useState(Date.now());
   const [concurrency, setConcurrency] = useState("3");
 
@@ -110,7 +112,13 @@ export function ShamelaIngestion() {
   const handleStartIndexing = async () => {
     setStartingIndexing(true);
     try {
-      const payload: any = {
+      const payload: {
+        incrementalOnly: boolean;
+        apiKey?: string;
+        bookId?: string;
+        startId?: string;
+        endId?: string;
+      } = {
         incrementalOnly,
         apiKey: openaiApiKey ? openaiApiKey.trim() : undefined,
       };
@@ -138,10 +146,10 @@ export function ShamelaIngestion() {
         const data = await res.json();
         throw new Error(data?.message || "Failed to start Shamela indexing.");
       }
-    } catch (e: any) {
+    } catch (e: unknown) {
       toast({
         title: "Indexing Failed",
-        description: e.message || String(e),
+        description: e instanceof Error ? e.message : String(e),
         variant: "destructive",
       });
     } finally {
@@ -254,10 +262,10 @@ export function ShamelaIngestion() {
         const data = await res.json();
         throw new Error(data?.message || "Failed to start pipeline.");
       }
-    } catch (e: any) {
+    } catch (e: unknown) {
       toast({
         title: "Execution Failed",
-        description: e.message || String(e),
+        description: e instanceof Error ? e.message : String(e),
         variant: "destructive"
       });
     } finally {
@@ -265,8 +273,11 @@ export function ShamelaIngestion() {
     }
   };
 
-  const handleStopPipeline = async () => {
-    if (!confirm("Are you sure you want to stop the active ingestion pipeline? This will abort the current book crawl.")) return;
+  const handleStopPipeline = () => {
+    setConfirmStopOpen(true);
+  };
+
+  const confirmStopPipeline = async () => {
     setStoppingJob(true);
     try {
       const res = await fetchWithAuth(`${apiGatewayUrl}/api/v1/knowledge/shamela/stop`, {
@@ -278,15 +289,16 @@ export function ShamelaIngestion() {
           title: "Stopping Pipeline",
           description: "Stop command sent successfully."
         });
+        setConfirmStopOpen(false);
         fetchJobStatus();
       } else {
         const data = await res.json();
         throw new Error(data?.message || "Failed to stop pipeline.");
       }
-    } catch (e: any) {
+    } catch (e: unknown) {
       toast({
         title: "Stop Failed",
-        description: e.message || String(e),
+        description: e instanceof Error ? e.message : String(e),
         variant: "destructive"
       });
     } finally {
@@ -776,6 +788,19 @@ export function ShamelaIngestion() {
           </Card>
         </div>
       </div>
+
+      <ConfirmDialog
+        open={confirmStopOpen}
+        onOpenChange={(open) => {
+          if (!open && !stoppingJob) setConfirmStopOpen(false);
+        }}
+        title="Stop Ingestion Pipeline"
+        description="Are you sure you want to stop the active ingestion pipeline? This will abort the current book crawl."
+        confirmLabel="Stop Pipeline"
+        variant="destructive"
+        loading={stoppingJob}
+        onConfirm={() => void confirmStopPipeline()}
+      />
     </div>
   );
 }

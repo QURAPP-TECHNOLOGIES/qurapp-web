@@ -21,6 +21,7 @@ import {
     CardHeader,
     CardTitle,
 } from "@/components/ui/card";
+import { apiGatewayUrl } from "@/lib/api";
 
 const RIWAYAHS = [
     { id: 'qalun-naafia', name: 'Qalun (Nafi\')' },
@@ -95,7 +96,6 @@ export function QuranAssetsUpload() {
         if (formattedScholar) formData.append("scholar", formattedScholar);
         formData.append("isShared", isShared.toString());
 
-        const apiGatewayUrl = import.meta.env.VITE_API_URL || "http://localhost:8080";
         const token = localStorage.getItem("token") || "";
 
         const xhr = new XMLHttpRequest();
@@ -154,7 +154,9 @@ export function QuranAssetsUpload() {
                 try {
                     const body = JSON.parse(completedXhr.responseText);
                     msg = body.message || body.error || msg;
-                } catch (e) { }
+                } catch {
+                    // Preserve fallback HTTP error message if body is not JSON
+                }
                 toast({
                     title: "Upload Error",
                     description: msg,
@@ -319,12 +321,12 @@ export function QuranAssetsUpload() {
                         <Button type="submit" disabled={isUploading || !file} className="min-w-[150px]">
                             {isUploading ? (
                                 <>
-                                    <Upload className="mr-2 h-4 w-4 animate-bounce" />
+                                    <Upload className="me-2 h-4 w-4 animate-bounce" />
                                     Uploading...
                                 </>
                             ) : (
                                 <>
-                                    <Upload className="mr-2 h-4 w-4" />
+                                    <Upload className="me-2 h-4 w-4" />
                                     Upload Assets
                                 </>
                             )}

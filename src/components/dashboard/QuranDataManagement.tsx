@@ -234,11 +234,11 @@ export function QuranDataManagement() {
           description: err.error || "Failed to update provider mode."
         });
       }
-    } catch (e: any) {
+    } catch (e: unknown) {
       toast({
         variant: "destructive",
         title: "Network Error",
-        description: e.message || "Failed to connect to backend server."
+        description: e instanceof Error ? e.message : "Failed to connect to backend server."
       });
     } finally {
       setUpdatingMode(false);
@@ -272,11 +272,11 @@ export function QuranDataManagement() {
           description: err.error || "Failed to start canonical ingestion."
         });
       }
-    } catch (e: any) {
+    } catch (e: unknown) {
       toast({
         variant: "destructive",
         title: "Network Error",
-        description: e.message || "Failed to trigger ingestion."
+        description: e instanceof Error ? e.message : "Failed to trigger ingestion."
       });
     } finally {
       setTriggeringJob(false);
@@ -379,11 +379,11 @@ export function QuranDataManagement() {
           description: err.error || "Failed to start embeddings generator."
         });
       }
-    } catch (e: any) {
+    } catch (e: unknown) {
       toast({
         variant: "destructive",
         title: "Network Error",
-        description: e.message || "Failed to trigger embeddings."
+        description: e instanceof Error ? e.message : "Failed to trigger embeddings."
       });
     } finally {
       setTriggeringEmbeddings(false);
@@ -524,37 +524,39 @@ export function QuranDataManagement() {
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
-            {[
-              {
-                mode: 'quran-foundation',
-                title: 'Quran Foundation API',
-                desc: 'External provider proxy',
-                icon: Globe,
-                color: 'border-blue-500/30 text-blue-500 bg-blue-500/10'
-              },
-              {
-                mode: 'hybrid',
-                title: 'Hybrid Shadow Mode',
-                desc: 'Local primary + live API shadow check',
-                icon: Layers,
-                color: 'border-amber-500/30 text-amber-500 bg-amber-500/10'
-              },
-              {
-                mode: 'local',
-                title: 'Local Canonical DB & R2',
-                desc: '100% Platform-owned PostgreSQL & R2',
-                icon: Server,
-                color: 'border-emerald-500/30 text-emerald-500 bg-emerald-500/10'
-              }
-            ].map((item) => {
+            {(
+              [
+                {
+                  mode: 'quran-foundation',
+                  title: 'Quran Foundation API',
+                  desc: 'External provider proxy',
+                  icon: Globe,
+                  color: 'border-blue-500/30 text-blue-500 bg-blue-500/10'
+                },
+                {
+                  mode: 'hybrid',
+                  title: 'Hybrid Shadow Mode',
+                  desc: 'Local primary + live API shadow check',
+                  icon: Layers,
+                  color: 'border-amber-500/30 text-amber-500 bg-amber-500/10'
+                },
+                {
+                  mode: 'local',
+                  title: 'Local Canonical DB & R2',
+                  desc: '100% Platform-owned PostgreSQL & R2',
+                  icon: Server,
+                  color: 'border-emerald-500/30 text-emerald-500 bg-emerald-500/10'
+                }
+              ] as const
+            ).map((item) => {
               const IconComp = item.icon;
               const isSelected = providerMode === item.mode;
               return (
                 <button
                   key={item.mode}
-                  onClick={() => handleProviderModeChange(item.mode as any)}
+                  onClick={() => handleProviderModeChange(item.mode)}
                   disabled={updatingMode}
-                  className={`w-full flex items-center justify-between p-3 rounded-xl border text-left transition-all ${isSelected
+                  className={`w-full flex items-center justify-between p-3 rounded-xl border text-start transition-all ${isSelected
                       ? `${item.color} shadow-sm ring-1 ring-emerald-500/30`
                       : 'border-border/60 bg-muted/20 text-muted-foreground hover:border-border hover:bg-muted/30'
                     }`}
@@ -603,9 +605,9 @@ export function QuranDataManagement() {
                 className="bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-xs"
               >
                 {triggeringJob ? (
-                  <RefreshCw className="w-4 h-4 mr-2 animate-spin" />
+                  <RefreshCw className="w-4 h-4 me-2 animate-spin" />
                 ) : (
-                  <Play className="w-4 h-4 mr-2 fill-current" />
+                  <Play className="w-4 h-4 me-2 fill-current" />
                 )}
                 Trigger Canonical Ingestion
               </Button>
@@ -707,9 +709,9 @@ export function QuranDataManagement() {
               className="bg-amber-600 hover:bg-amber-500 text-white font-semibold text-xs shrink-0"
             >
               {triggeringEmbeddings || embeddingsJobStatus?.status === 'running' ? (
-                <RefreshCw className="w-4 h-4 mr-2 animate-spin" />
+                <RefreshCw className="w-4 h-4 me-2 animate-spin" />
               ) : (
-                <Zap className="w-4 h-4 mr-2 fill-current" />
+                <Zap className="w-4 h-4 me-2 fill-current" />
               )}
               Generate Semantic Embeddings
             </Button>
@@ -881,12 +883,12 @@ export function QuranDataManagement() {
                 {/* Search & Language Filters */}
                 <div className="flex flex-col sm:flex-row items-center gap-3">
                   <div className="relative flex-1 w-full">
-                    <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
+                    <Search className="w-3.5 h-3.5 absolute start-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
                     <Input
                       placeholder="Search translation by name, language, or translator..."
                       value={embeddingsTransSearch}
                       onChange={(e) => setEmbeddingsTransSearch(e.target.value)}
-                      className="pl-8 h-8 text-xs bg-background border-border"
+                      className="ps-8 h-8 text-xs bg-background border-border"
                     />
                   </div>
 
@@ -931,14 +933,14 @@ export function QuranDataManagement() {
 
                 {/* Translation List Table */}
                 <div className="max-h-60 overflow-y-auto rounded-lg border border-border/50 bg-background/50 text-xs">
-                  <table className="w-full text-left">
+                  <table className="w-full text-start">
                     <thead className="sticky top-0 bg-muted/90 backdrop-blur-sm text-[11px] uppercase tracking-wider text-muted-foreground border-b border-border">
                       <tr>
                         <th className="p-2.5 w-10 text-center">Select</th>
                         <th className="p-2.5">Edition Name</th>
                         <th className="p-2.5">Language</th>
                         <th className="p-2.5">Translator / Author</th>
-                        <th className="p-2.5 text-right">Vectors Indexed</th>
+                        <th className="p-2.5 text-end">Vectors Indexed</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-border/40">
@@ -981,7 +983,7 @@ export function QuranDataManagement() {
                               </td>
                               <td className="p-2.5 text-foreground font-semibold">
                                 {item.name}
-                                <span className="ml-2 font-mono text-[10px] text-muted-foreground">{item.editionKey}</span>
+                                <span className="ms-2 font-mono text-[10px] text-muted-foreground">{item.editionKey}</span>
                               </td>
                               <td className="p-2.5">
                                 <Badge variant="secondary" className="uppercase font-mono text-[10px]">
@@ -989,7 +991,7 @@ export function QuranDataManagement() {
                                 </Badge>
                               </td>
                               <td className="p-2.5 text-muted-foreground">{item.author || 'Scholarly Translation'}</td>
-                              <td className="p-2.5 text-right">
+                              <td className="p-2.5 text-end">
                                 {item.embeddedCount > 0 ? (
                                   <Badge variant="outline" className="font-mono text-[10px] bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30">
                                     {item.embeddedCount} / 6,236 Indexed
@@ -1203,17 +1205,17 @@ export function QuranDataManagement() {
 
                 {/* Search Toolbar */}
                 <div className="relative w-full md:w-72">
-                  <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+                  <Search className="w-4 h-4 absolute start-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
                   <Input
                     placeholder="Search by name, language, ID..."
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    className="pl-9 bg-background/50 border-border/60 text-xs h-9 rounded-lg"
+                    className="ps-9 bg-background/50 border-border/60 text-xs h-9 rounded-lg"
                   />
                   {searchQuery && (
                     <button
                       onClick={() => setSearchQuery("")}
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-muted-foreground hover:text-foreground"
+                      className="absolute end-2.5 top-1/2 -translate-y-1/2 text-xs text-muted-foreground hover:text-foreground"
                     >
                       ✕
                     </button>
@@ -1224,7 +1226,7 @@ export function QuranDataManagement() {
               {/* Language Filter Pills */}
               {uniqueLanguages.length > 1 && (
                 <div className="flex items-center gap-1.5 flex-wrap pt-3 border-t border-border/40 mt-3">
-                  <span className="text-xs text-muted-foreground font-medium mr-1">Languages:</span>
+                  <span className="text-xs text-muted-foreground font-medium me-1">Languages:</span>
                   <Badge
                     variant={selectedLanguage === "all" ? "default" : "outline"}
                     className={`cursor-pointer text-[11px] px-2.5 py-0.5 transition-all ${
@@ -1258,7 +1260,7 @@ export function QuranDataManagement() {
             </CardHeader>
             <CardContent>
               <div className="overflow-x-auto rounded-xl border border-border/40 max-h-96 overflow-y-auto">
-                <table className="w-full text-left text-xs text-foreground">
+                <table className="w-full text-start text-xs text-foreground">
                   <thead className="bg-muted/70 text-muted-foreground uppercase font-mono border-b border-border/60 sticky top-0 backdrop-blur-md z-10">
                     <tr>
                       <th className="p-3">Edition Key</th>

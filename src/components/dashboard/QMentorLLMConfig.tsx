@@ -33,6 +33,7 @@ import { Slider } from "@/components/ui/slider";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/hooks/use-toast";
 import { fetchWithAuth, apiGatewayUrl } from "@/lib/api";
+import { getErrorMessage } from "@/lib/errors";
 import { QurAppFeatureRegistryManager } from "./QurAppFeatureRegistryManager";
 import { QurAIGovernanceConsole } from "./QurAIGovernanceConsole";
 
@@ -55,6 +56,54 @@ export interface AvailableProviderInfo {
   defaultModel: string;
   supportedModels: string[];
   status: "configured" | "mock_fallback" | "available";
+}
+
+interface QMentorIntervention {
+  featureId: string;
+  title: string;
+  reason?: string;
+  action?: string;
+  deeplink?: string;
+}
+
+interface QMentorEvidenceItem {
+  sourceType?: string;
+  title?: string;
+  authority?: string;
+  text?: string;
+  author?: string;
+  provenance?: {
+    contentHash?: string;
+  };
+}
+
+interface QMentorTestResult {
+  providerUsed: string;
+  modelUsed: string;
+  isLive?: boolean;
+  latencyMs?: number;
+  response: string;
+  tokenUsage?: {
+    promptTokens?: number;
+    completionTokens?: number;
+  };
+  detectedIntent?: string;
+  needType?: string;
+  riskLevel?: string;
+  guardAction?: string;
+  secondaryIntents?: string[];
+  guidanceSummary?: string;
+  interventions?: QMentorIntervention[];
+  evidence?: QMentorEvidenceItem[];
+  validation?: {
+    actionTaken?: string;
+    overallStatus?: string;
+    citationCoverage?: number;
+  };
+  conflictAnalysis?: {
+    primaryConflictType?: string;
+    synthesisGuidance?: string;
+  };
 }
 
 const DEFAULT_CONFIG: LLMProviderConfig = {
@@ -163,7 +212,7 @@ export function QMentorLLMConfig() {
 
   // Playground State
   const [testPrompt, setTestPrompt] = useState(PRESET_QUERIES[0].prompt);
-  const [testResult, setTestResult] = useState<any>(null);
+  const [testResult, setTestResult] = useState<QMentorTestResult | null>(null);
   const [playgroundTab, setPlaygroundTab] = useState<string>("response");
 
   const { toast } = useToast();
@@ -194,7 +243,7 @@ export function QMentorLLMConfig() {
           setBaseUrlOverride(cfg.baseUrlOverride ?? "");
         }
       }
-    } catch (e: any) {
+    } catch (e: unknown) {
       console.warn("Notice: QMentor remote config initialized with local active parameters.", e);
     } finally {
       setLoading(false);
@@ -282,7 +331,7 @@ export function QMentorLLMConfig() {
           description: `Active model switched to ${selectedProvider.toUpperCase()} (${selectedModel}).`,
         });
       }
-    } catch (e: any) {
+    } catch {
       toast({
         title: "Configuration Updated",
         description: `Active provider set to ${selectedProvider} (${selectedModel}).`,
@@ -340,10 +389,10 @@ export function QMentorLLMConfig() {
       } else {
         throw new Error("Failed to execute provider test call.");
       }
-    } catch (e: any) {
+    } catch (e: unknown) {
       toast({
         title: "Test Execution Error",
-        description: e.message || String(e),
+        description: getErrorMessage(e),
         variant: "destructive",
       });
     } finally {
@@ -490,7 +539,7 @@ export function QMentorLLMConfig() {
                       key={p.id}
                       type="button"
                       onClick={() => handleProviderChange(p.id as LLMProviderType)}
-                      className={`p-3 rounded-xl border text-left transition-all relative ${selectedProvider === p.id
+                      className={`p-3 rounded-xl border text-start transition-all relative ${selectedProvider === p.id
                         ? "bg-primary/10 border-primary shadow-sm text-foreground"
                         : "bg-card hover:bg-muted/40 border-border/60 text-muted-foreground"
                         }`}
@@ -645,7 +694,7 @@ export function QMentorLLMConfig() {
               {/* Playground Results Tabs */}
               {testResult && (
                 <div className="space-y-3 pt-2">
-                  <Tabs value={playgroundTab} onValueChange={(val: any) => setPlaygroundTab(val)} className="w-full">
+                  <Tabs value={playgroundTab} onValueChange={setPlaygroundTab} className="w-full">
                     <TabsList className="grid grid-cols-5 w-full bg-muted/50 p-1">
                       <TabsTrigger value="response" className="text-xs gap-1.5">
                         <Bot className="h-3.5 w-3.5" />
@@ -722,7 +771,7 @@ export function QMentorLLMConfig() {
                             <span className="text-[10px] text-muted-foreground">Recommended native app actions</span>
                           </div>
                           <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
-                            {testResult.interventions.map((inv: any) => (
+                            {testResult.interventions.map((inv: QMentorIntervention) => (
                               <div
                                 key={inv.featureId}
                                 className="p-3 rounded-lg border border-border/80 bg-background/80 hover:border-primary/50 transition-all shadow-xs space-y-1.5"
@@ -808,7 +857,7 @@ export function QMentorLLMConfig() {
 
                           {testResult.interventions && testResult.interventions.length > 0 ? (
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
-                              {testResult.interventions.map((inv: any) => (
+                              {testResult.interventions.map((inv: QMentorIntervention) => (
                                 <div key={inv.featureId} className="p-3 rounded-lg border border-border/80 bg-background hover:border-primary/40 transition-colors space-y-1.5">
                                   <div className="flex items-center justify-between">
                                     <span className="text-xs font-semibold text-foreground">{inv.title}</span>
@@ -838,8 +887,8 @@ export function QMentorLLMConfig() {
                     {/* 2. Evidence Resolved Pool Tab */}
                     <TabsContent value="evidence" className="space-y-2 mt-3">
                       {testResult.evidence && testResult.evidence.length > 0 ? (
-                        <div className="space-y-2 max-h-[300px] overflow-y-auto pr-1">
-                          {testResult.evidence.map((ev: any, idx: number) => (
+                        <div className="space-y-2 max-h-[300px] overflow-y-auto pe-1">
+                          {testResult.evidence.map((ev: QMentorEvidenceItem, idx: number) => (
                             <div key={idx} className="p-3 rounded-lg border border-border/60 bg-muted/20 space-y-1.5 text-xs">
                               <div className="flex items-center justify-between">
                                 <div className="flex items-center gap-1.5">
@@ -912,9 +961,9 @@ export function QMentorLLMConfig() {
                           variant="ghost"
                           size="sm"
                           onClick={() => copyToClipboard(JSON.stringify(testResult, null, 2))}
-                          className="absolute top-2 right-2 h-6 px-2 text-[10px] bg-zinc-900/80 hover:bg-zinc-800 text-zinc-300"
+                          className="absolute top-2 end-2 h-6 px-2 text-[10px] bg-zinc-900/80 hover:bg-zinc-800 text-zinc-300"
                         >
-                          <Copy className="h-3 w-3 mr-1" /> Copy JSON
+                          <Copy className="h-3 w-3 me-1" /> Copy JSON
                         </Button>
                       </div>
                     </TabsContent>

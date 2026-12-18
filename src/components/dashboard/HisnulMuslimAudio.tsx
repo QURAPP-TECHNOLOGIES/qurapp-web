@@ -16,6 +16,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { apiGatewayUrl } from "@/lib/api";
 
 type Dua = {
   id: number;
@@ -54,8 +55,6 @@ export function HisnulMuslimAudio() {
 
   const { toast } = useToast();
 
-  const apiGatewayUrl = import.meta.env.VITE_API_URL || "http://localhost:8080";
-
   const loadData = useCallback(async () => {
     setIsLoading(true);
     try {
@@ -88,7 +87,7 @@ export function HisnulMuslimAudio() {
     } finally {
       setIsLoading(false);
     }
-  }, [apiGatewayUrl, toast]);
+  }, [toast]);
 
   useEffect(() => {
     loadData();
@@ -330,7 +329,13 @@ export function HisnulMuslimAudio() {
           <h2 className="text-2xl font-bold tracking-tight">Hisnul Muslim Audio</h2>
           <p className="text-muted-foreground">Manage and play audio files for Hisnul Muslim supplications.</p>
         </div>
-        <Button variant="outline" size="icon" onClick={loadData} disabled={isLoading}>
+        <Button
+          variant="outline"
+          size="icon"
+          aria-label="Refresh Hisnul Muslim audio list"
+          onClick={loadData}
+          disabled={isLoading}
+        >
           <RefreshCw className={`w-4 h-4 ${isLoading ? "animate-spin" : ""}`} />
         </Button>
       </div>
@@ -431,11 +436,11 @@ export function HisnulMuslimAudio() {
             <Button type="submit" disabled={isUploading || !file} className="min-w-[150px]">
               {isUploading ? (
                 <>
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Uploading...
+                  <Loader2 className="me-2 h-4 w-4 animate-spin" /> Uploading...
                 </>
               ) : (
                 <>
-                  <Upload className="mr-2 h-4 w-4" /> Upload Bundle
+                  <Upload className="me-2 h-4 w-4" /> Upload Bundle
                 </>
               )}
             </Button>
@@ -454,10 +459,10 @@ export function HisnulMuslimAudio() {
             <div className="flex items-center gap-2 flex-wrap">
               {/* Search */}
               <div className="relative">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                <Search className="absolute start-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                 <Input
                   placeholder="Search supplications..."
-                  className="pl-9 w-60 bg-muted/30 focus:bg-background"
+                  className="ps-9 w-60 bg-muted/30 focus:bg-background"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                 />
@@ -550,7 +555,7 @@ export function HisnulMuslimAudio() {
                                   <span className="text-xs text-muted-foreground font-mono">File: {filename}</span>
                                 </div>
                                 
-                                <p className="text-right text-base font-arabic leading-loose text-foreground" dir="rtl">
+                                <p className="text-end text-base font-arabic leading-loose text-foreground" dir="rtl">
                                   {dua.arabic}
                                 </p>
                                 {dua.transliteration && (

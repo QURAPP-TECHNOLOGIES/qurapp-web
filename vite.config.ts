@@ -15,6 +15,9 @@ export default defineConfig(({ mode }) => ({
       "@": path.resolve(__dirname, "./src"),
     },
   },
+  optimizeDeps: {
+    include: ["@tanstack/react-table", "@tanstack/react-query"],
+  },
   build: {
     chunkSizeWarningLimit: 1000,
     rollupOptions: {

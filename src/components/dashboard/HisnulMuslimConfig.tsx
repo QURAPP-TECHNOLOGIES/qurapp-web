@@ -16,6 +16,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { apiGatewayUrl } from "@/lib/api";
 
 type AppConfig = {
   latestVersion: string;
@@ -46,7 +47,6 @@ export function HisnulMuslimConfig() {
   const [isModified, setIsModified] = useState(false);
 
   const { toast } = useToast();
-  const apiGatewayUrl = import.meta.env.VITE_API_URL || "http://localhost:8080";
 
   const loadConfig = useCallback(async () => {
     setIsLoading(true);
@@ -71,17 +71,17 @@ export function HisnulMuslimConfig() {
       } else {
         throw new Error("Failed to load config file from server");
       }
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error(error);
       toast({
         title: "Load Config Failed",
-        description: error?.message || String(error),
+        description: error instanceof Error ? error.message : String(error),
         variant: "destructive",
       });
     } finally {
       setIsLoading(false);
     }
-  }, [apiGatewayUrl, toast]);
+  }, [toast]);
 
   useEffect(() => {
     loadConfig();
@@ -139,10 +139,10 @@ export function HisnulMuslimConfig() {
         const errorData = await res.json();
         throw new Error(errorData?.message || "Failed to update configuration");
       }
-    } catch (error: any) {
+    } catch (error: unknown) {
       toast({
         title: "Save Failed",
-        description: error?.message || String(error),
+        description: error instanceof Error ? error.message : String(error),
         variant: "destructive",
       });
     } finally {

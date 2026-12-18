@@ -32,6 +32,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
+import { apiGatewayUrl, fetchWithAuth } from "@/lib/api";
 
 interface MushafTask {
   id: string;
@@ -129,9 +130,23 @@ interface GlyphBox {
   max_y: number;
 }
 
+interface OcrMarkerResult {
+  marker_id?: string | number;
+  sura_number?: number;
+  expected_ayah?: number | null;
+  ayah_number?: number | null;
+  ocr_ayah?: number | null;
+  ocr_status?: string | null;
+  x: number;
+  y: number;
+  width?: number;
+  height?: number;
+}
+
 interface MarkerData {
   marker_id: string;
   sura_number: number;
+  expected_ayah?: number | null;
   ayah_number: number;
   x: number;
   y: number;
@@ -153,7 +168,7 @@ interface PagePreviewData {
     total_markers: number;
     verified_markers: number;
     mismatched_markers: number;
-    results: any[];
+    results: OcrMarkerResult[];
   } | null;
 }
 
@@ -190,38 +205,29 @@ export function MushafReviewQueue() {
     verified_markers: number;
     mismatched_markers: number;
     total_markers: number;
-    results: any[];
+    results: OcrMarkerResult[];
   } | null>(null);
 
   const { toast } = useToast();
 
   const resolveEndpoint = async () => {
-    const { apiGatewayUrl } = await import("@/lib/api");
-    // In local dev, allow falling back to localhost:3012 if gateway doesn't proxy yet
-    const customUrl = localStorage.getItem("mushafProcessorUrl");
-    if (customUrl) return customUrl;
+    if (import.meta.env.DEV) {
+      const customUrl = localStorage.getItem("mushafProcessorUrl");
+      if (customUrl) return customUrl;
+    }
     return `${apiGatewayUrl}/api/v1/mushaf-processor`;
   };
 
   const fetchTasks = async () => {
     setIsLoading(true);
     try {
-      const { fetchWithAuth } = await import("@/lib/api");
       const endpoint = await resolveEndpoint();
       setBaseServiceUrl(endpoint);
 
-      let res: Response;
-      try {
-        res = await fetchWithAuth(`${endpoint}/tasks`);
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      } catch {
-        // Fallback to local mushaf-processor-service on port 3012 during local development
-        const localEndpoint = "http://localhost:3012/api/v1/mushaf-processor";
-        setBaseServiceUrl(localEndpoint);
-        res = await fetch(`${localEndpoint}/tasks`);
+      const res = await fetchWithAuth(`${endpoint}/tasks`);
+      if (!res.ok) {
+        throw new Error(`Failed to load Mushaf processor tasks (HTTP ${res.status})`);
       }
-
-      if (!res.ok) throw new Error("Failed to load Mushaf processor tasks");
       const data: MushafTask[] = await res.json();
       setTasks(data);
 
@@ -232,10 +238,13 @@ export function MushafReviewQueue() {
       ) {
         setStatusFilter("ALL");
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       toast({
         title: "Could not load Mushaf Review Queue",
-        description: err.message || "Ensure mushaf-processor-service is running.",
+        description:
+          err instanceof Error
+            ? err.message
+            : "Ensure mushaf-processor-service is running.",
         variant: "destructive",
       });
     } finally {
@@ -364,10 +373,10 @@ export function MushafReviewQueue() {
       if (data.ocr_report) {
         setPageOcrReport(data.ocr_report);
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       toast({
         title: "Preview failed",
-        description: err.message,
+        description: err instanceof Error ? err.message : String(err),
         variant: "destructive",
       });
     } finally {
@@ -388,10 +397,10 @@ export function MushafReviewQueue() {
         title: "OCR Verification Complete",
         description: `${report.verified_markers}/${report.total_markers} markers verified on Page ${previewPage}.`,
       });
-    } catch (err: any) {
+    } catch (err: unknown) {
       toast({
         title: "OCR Check Failed",
-        description: err.message,
+        description: err instanceof Error ? err.message : String(err),
         variant: "destructive",
       });
     } finally {
@@ -436,10 +445,10 @@ export function MushafReviewQueue() {
       if (activeTab === "audit") {
         fetchAuditLogs(true);
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       toast({
         title: "Finalization Error",
-        description: err.message,
+        description: err instanceof Error ? err.message : String(err),
         variant: "destructive",
       });
     } finally {
@@ -475,10 +484,10 @@ export function MushafReviewQueue() {
       if (activeTab === "audit") {
         fetchAuditLogs(true);
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       toast({
         title: "Error",
-        description: err.message,
+        description: err instanceof Error ? err.message : String(err),
         variant: "destructive",
       });
     } finally {
@@ -502,10 +511,10 @@ export function MushafReviewQueue() {
         description: `Fixed ${fixed} inverted bounding boxes and rebuilt Pages 1–3 for ${task.slug}.`,
       });
       fetchTasks();
-    } catch (err: any) {
+    } catch (err: unknown) {
       toast({
         title: "Repair Failed",
-        description: err.message,
+        description: err instanceof Error ? err.message : String(err),
         variant: "destructive",
       });
     } finally {
@@ -568,7 +577,7 @@ export function MushafReviewQueue() {
               fetchLeaderboard();
             }}
           >
-            <Trophy className="w-4 h-4 mr-1.5" />
+            <Trophy className="w-4 h-4 me-1.5" />
             Verifier Leaderboard
           </Button>
           <Button
@@ -579,7 +588,7 @@ export function MushafReviewQueue() {
               fetchAuditLogs(true);
             }}
           >
-            <ShieldCheck className="w-4 h-4 mr-1.5" />
+            <ShieldCheck className="w-4 h-4 me-1.5" />
             Admin Audit Log
           </Button>
           <Button
@@ -661,9 +670,9 @@ export function MushafReviewQueue() {
                 onClick={handleReleaseStaleClaims}
               >
                 {releasingStale ? (
-                  <Loader2 className="w-4 h-4 mr-1.5 animate-spin" />
+                  <Loader2 className="w-4 h-4 me-1.5 animate-spin" />
                 ) : (
-                  <Unlock className="w-4 h-4 mr-1.5" />
+                  <Unlock className="w-4 h-4 me-1.5" />
                 )}
                 Release Stale Claims ({Math.round(leaderboard?.stale_claim_hours ?? 72)}h)
               </Button>
@@ -717,7 +726,7 @@ export function MushafReviewQueue() {
                       Mushaf Studio Verifier Progress Leaderboard
                     </caption>
                     <thead className="sticky top-0 z-10 bg-muted/95 backdrop-blur border-b">
-                      <tr className="text-left text-xs uppercase tracking-wider text-muted-foreground">
+                      <tr className="text-start text-xs uppercase tracking-wider text-muted-foreground">
                         <th scope="col" className="py-3 px-4 font-semibold">Rank</th>
                         <th scope="col" className="py-3 px-4 font-semibold">Verifier</th>
                         <th scope="col" className="py-3 px-4 font-semibold">Pages</th>
@@ -738,7 +747,7 @@ export function MushafReviewQueue() {
                             : entry.pages_verified_total;
                         return (
                           <tr key={entry.email} className="hover:bg-muted/30 align-top">
-                            <th scope="row" className="py-3 px-4 font-mono text-xs font-bold text-left whitespace-nowrap">
+                            <th scope="row" className="py-3 px-4 font-mono text-xs font-bold text-start whitespace-nowrap">
                               #{entry.rank}
                             </th>
                             <td className="py-3 px-4 text-xs">
@@ -876,7 +885,7 @@ export function MushafReviewQueue() {
                       Immutable Mushaf Studio Admin Audit Trail
                     </caption>
                     <thead className="sticky top-0 z-10 bg-muted/95 backdrop-blur border-b">
-                      <tr className="text-left text-xs uppercase tracking-wider text-muted-foreground">
+                      <tr className="text-start text-xs uppercase tracking-wider text-muted-foreground">
                         <th scope="col" className="py-3 px-4 font-semibold">Timestamp (UTC)</th>
                         <th scope="col" className="py-3 px-4 font-semibold">Actor</th>
                         <th scope="col" className="py-3 px-4 font-semibold">Action</th>
@@ -888,7 +897,7 @@ export function MushafReviewQueue() {
                     <tbody className="divide-y">
                       {auditLogs.map((entry) => (
                         <tr key={entry.id} className="hover:bg-muted/30 align-top">
-                          <th scope="row" className="py-3 px-4 font-mono text-xs font-normal whitespace-nowrap text-left">
+                          <th scope="row" className="py-3 px-4 font-mono text-xs font-normal whitespace-nowrap text-start">
                             {new Date(entry.created_at).toLocaleString()}
                           </th>
                           <td className="py-3 px-4 text-xs font-medium break-all">
@@ -955,7 +964,7 @@ export function MushafReviewQueue() {
                       onClick={() => fetchAuditLogs(false)}
                     >
                       {auditLoading ? (
-                        <Loader2 className="w-4 h-4 mr-1.5 animate-spin" />
+                        <Loader2 className="w-4 h-4 me-1.5 animate-spin" />
                       ) : null}
                       Load Older Logs
                     </Button>
@@ -1178,7 +1187,7 @@ export function MushafReviewQueue() {
                     {(task.submitted_by || task.reviewer_notes) && (
                       <div className="text-xs bg-muted/50 p-2.5 rounded-lg border">
                         {task.submitted_by && (
-                          <span className="font-semibold mr-2">
+                          <span className="font-semibold me-2">
                             Submitted by {task.submitted_by}:
                           </span>
                         )}
@@ -1221,7 +1230,7 @@ export function MushafReviewQueue() {
                           size="sm"
                           onClick={() => loadPreviewPage(task, 1)}
                         >
-                          <Eye className="w-4 h-4 mr-1.5" />
+                          <Eye className="w-4 h-4 me-1.5" />
                           Spot-Check Pages
                         </Button>
 
@@ -1232,7 +1241,7 @@ export function MushafReviewQueue() {
                             disabled={isBusy}
                             onClick={() => handleAutoRepair(task)}
                           >
-                            <Sparkles className="w-4 h-4 mr-1.5 text-amber-500" />
+                            <Sparkles className="w-4 h-4 me-1.5 text-amber-500" />
                             Auto-Repair
                           </Button>
                         )}
@@ -1245,7 +1254,7 @@ export function MushafReviewQueue() {
                             disabled={isBusy}
                             onClick={() => handleReject(task)}
                           >
-                            <XCircle className="w-4 h-4 mr-1.5" />
+                            <XCircle className="w-4 h-4 me-1.5" />
                             Request Changes
                           </Button>
                         )}
@@ -1256,9 +1265,9 @@ export function MushafReviewQueue() {
                           onClick={() => handleApproveAndFinalize(task)}
                         >
                           {isBusy ? (
-                            <Loader2 className="w-4 h-4 mr-1.5 animate-spin" />
+                            <Loader2 className="w-4 h-4 me-1.5 animate-spin" />
                           ) : (
-                            <CheckCircle2 className="w-4 h-4 mr-1.5" />
+                            <CheckCircle2 className="w-4 h-4 me-1.5" />
                           )}
                           Approve & Finalize to R2
                         </Button>
@@ -1300,6 +1309,7 @@ export function MushafReviewQueue() {
               <Button
                 variant="outline"
                 size="icon"
+                aria-label="Previous Mushaf page"
                 className="h-8 w-8"
                 disabled={previewPage <= 1 || previewLoading}
                 onClick={() => previewTask && loadPreviewPage(previewTask, previewPage - 1)}
@@ -1312,6 +1322,7 @@ export function MushafReviewQueue() {
               <Button
                 variant="outline"
                 size="icon"
+                aria-label="Next Mushaf page"
                 className="h-8 w-8"
                 disabled={
                   previewPage >= (previewTask?.total_pages || 604) ||
@@ -1329,14 +1340,14 @@ export function MushafReviewQueue() {
                     ? "destructive"
                     : "secondary"
                 }
-                className="h-8 text-xs ml-2"
+                className="h-8 text-xs ms-2"
                 disabled={ocrLoading || previewLoading}
                 onClick={runPageOcr}
               >
                 {ocrLoading ? (
-                  <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" />
+                  <Loader2 className="w-3.5 h-3.5 me-1.5 animate-spin" />
                 ) : (
-                  <BookOpenCheck className="w-3.5 h-3.5 mr-1.5" />
+                  <BookOpenCheck className="w-3.5 h-3.5 me-1.5" />
                 )}
                 OCR Ayah Check
               </Button>
@@ -1384,7 +1395,7 @@ export function MushafReviewQueue() {
                   viewBox={`0 0 ${previewData.width} ${previewData.height}`}
                 >
                   {(pageOcrReport?.results || previewData.markers || []).map(
-                    (m: any, idx: number) => {
+                    (m: OcrMarkerResult | MarkerData, idx: number) => {
                       const isVerified =
                         m.ocr_status === "VERIFIED" ||
                         (m.expected_ayah != null &&
@@ -1450,8 +1461,8 @@ export function MushafReviewQueue() {
               </div>
               <div className="flex flex-wrap gap-2">
                 {pageOcrReport.results
-                  .filter((r: any) => r.ocr_status === "MISMATCH")
-                  .map((r: any, i: number) => (
+                  .filter((r: OcrMarkerResult) => r.ocr_status === "MISMATCH")
+                  .map((r: OcrMarkerResult, i: number) => (
                     <span
                       key={i}
                       className="bg-background/80 px-2 py-0.5 rounded border border-destructive/20 font-mono"

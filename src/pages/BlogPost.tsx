@@ -14,18 +14,20 @@ const BlogPost = () => {
   const { t } = useLanguage();
   const post = slug ? getBlogPostBySlug(slug) : undefined;
 
+  useSEO({
+    title: post?.title ?? "Blog",
+    description: post?.excerpt ?? "",
+    image: post?.thumbnail,
+    url: post ? `/blog/${post.slug}` : "/blog",
+    type: "article",
+    keywords: post
+      ? `${post.category}, Islamic blog, Quran, Muslim community`
+      : "Islamic blog, Quran, Muslim community",
+  });
+
   if (!post) {
     return <Navigate to="/blog" replace />;
   }
-
-  useSEO({
-    title: post.title,
-    description: post.excerpt,
-    image: post.thumbnail,
-    url: `/blog/${post.slug}`,
-    type: "article",
-    keywords: `${post.category}, Islamic blog, Quran, Muslim community`,
-  });
 
   // Get related posts (same category, excluding current)
   const relatedPosts = blogPosts

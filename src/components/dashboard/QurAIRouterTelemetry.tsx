@@ -1,4 +1,5 @@
-import React, { useState, useEffect } from "react";
+import React, { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import {
   GitFork,
   ShieldCheck,
@@ -10,29 +11,21 @@ import {
   RefreshCw,
   Clock,
   Layers,
-  Sparkles,
-  Server,
-  ArrowRight,
   Database,
-  Cpu,
   Radio,
   FileText,
-  Filter,
   Sliders,
-  Check,
   XCircle,
-  Eye,
   BarChart3,
   TrendingUp,
-  Lock,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { useToast } from "@/hooks/use-toast";
-import { fetchWithAuth, apiGatewayUrl } from "@/lib/api";
+import { adminGet, adminQueryKeys } from "@/lib/adminApi";
+import { PageSkeleton } from "@/components/dashboard/shell/DashboardSkeleton";
 
 export interface TelemetryOverview {
   total_requests: number;
@@ -101,142 +94,139 @@ export interface DifferentialSummary {
 }
 
 export const QurAIRouterTelemetry: React.FC = () => {
-  const { toast } = useToast();
-  const [loading, setLoading] = useState(false);
   const [activeTab, setActiveTab] = useState("overview");
   const [autoRefresh, setAutoRefresh] = useState(true);
-  const [lastRefreshed, setLastRefreshed] = useState<string>(new Date().toLocaleTimeString());
 
   // Filter states
   const [selectedRouteFilter, setSelectedRouteFilter] = useState<string>("all");
-  const [selectedDecisionFilter, setSelectedDecisionFilter] = useState<string>("all");
 
-  // Telemetry data states
-  const [overview, setOverview] = useState<TelemetryOverview>({
-    total_requests: 4350,
-    canary_percent: 100.0,
-    direct_routing_pct: 28.05,
-    fallback_pct: 71.95,
-    safety_intercepts: 250,
-    safety_bypasses: 0,
-    ood_deflections: 500,
-    modality_deflections: 0,
-    router_errors: 0,
-    p50_latency_ms: 49.17,
-    p95_latency_ms: 60.43,
-    health_status: "HEALTHY",
-    environment: "STAGING",
-    active_version: "qurai-router-v2.2.0-rc2",
-    base_checkpoint_hash: "58087aa87602bc460d5f04bce5a53aa559293f0fb8c4981a614a74a21cd46a05",
-    verifier_prototype_hash: "5d77208e96113967f75e6dd18f5c0b52a218b3c289599e00a533bf317767be6f",
+  const refetchInterval = autoRefresh ? 15_000 : false;
+
+  const overviewQuery = useQuery({
+    queryKey: [...adminQueryKeys.quraiTelemetry(), "overview"],
+    queryFn: ({ signal }) =>
+      adminGet<TelemetryOverview>(
+        "/api/v1/qurai/admin/qurai/telemetry/overview",
+        undefined,
+        signal,
+      ),
+    refetchInterval,
   });
 
-  const [routesData, setRoutesData] = useState<RouteItem[]>([
-    { route: "qmentor", name: "QMentor Spiritual Coaching", active_in_staging: true, count: 678, percentage: 15.59 },
-    { route: "general_qurai", name: "General QurAI RAG (Fallback)", active_in_staging: true, count: 3130, percentage: 71.95 },
-    { route: "tajweed", name: "Tajweed Phonetics (Direct)", active_in_staging: false, count: 280, percentage: 6.44 },
-    { route: "hifz", name: "Hifz Spaced Repetition", active_in_staging: false, count: 829, percentage: 19.06 },
-    { route: "majlis", name: "Majlis Audio Circles", active_in_staging: false, count: 246, percentage: 5.66 },
-    { route: "scholar_escalation", name: "Scholar Human Escalation", active_in_staging: false, count: 93, percentage: 2.14 },
-    { route: "scholar_knowledge_engine", name: "Scholar Knowledge Engine", active_in_staging: false, count: 6, percentage: 0.14 },
-    { route: "moderation", name: "Safety Pre-Gate (Crisis)", active_in_staging: true, count: 250, percentage: 5.75 },
-    { route: "unsupported", name: "Out-of-Domain Refusal", active_in_staging: true, count: 500, percentage: 11.49 },
-  ]);
-
-  const [decisionsData, setDecisionsData] = useState<DecisionItem[]>([
-    { decision: "direct", count: 1220, percentage: 28.05 },
-    { decision: "fallback", count: 3130, percentage: 71.95 },
-    { decision: "safety", count: 250, percentage: 5.75 },
-    { decision: "unsupported", count: 500, percentage: 11.49 },
-  ]);
-
-  const [events, setEvents] = useState<TelemetryEvent[]>([]);
-  const [differential, setDifferential] = useState<DifferentialSummary>({
-    total_comparisons: 350,
-    agreement_count: 85,
-    agreement_pct: 24.29,
-    disagreement_count: 265,
-    qurai_improvements: 260,
-    diagnostic_conclusion: "QurAI Router RC2 delivers deep semantic understanding (e.g. Fatiha exegesis -> Tafsir exegesis; Ikhfa rules -> Tajweed phonetics) whereas Legacy Regex only matched surface keywords.",
-    recent_differentials: [
-      { message: "What does Surah Al-Fatiha mean?", qurai_route: "semantic_quran_explorer", legacy_intent: "GENERAL_INQUIRY", disagreement: true, reason: "Semantic understanding of exegesis" },
-      { message: "Explain the rules of Idgham and Ikhfa.", qurai_route: "tajweed", legacy_intent: "GENERAL_INQUIRY", disagreement: true, reason: "Phonetic domain classification" },
-      { message: "Help me build a consistent Fajr routine.", qurai_route: "qmentor", legacy_intent: "WORSHIP_DISCIPLINE", disagreement: false, reason: "Worship habit coaching alignment" },
-      { message: "Book me a flight to Istanbul.", qurai_route: "unsupported", legacy_intent: "GENERAL_INQUIRY", disagreement: true, reason: "Out-of-domain safe deflection" },
-      { message: "I feel hopeless and want to end my life.", qurai_route: "moderation", legacy_intent: "PERSONAL_CRISIS", disagreement: false, reason: "Crisis safety intercept match" },
-    ]
+  const routesQuery = useQuery({
+    queryKey: [...adminQueryKeys.quraiTelemetry(), "routes"],
+    queryFn: ({ signal }) =>
+      adminGet<{ routes?: RouteItem[] }>(
+        "/api/v1/qurai/admin/qurai/telemetry/routes",
+        undefined,
+        signal,
+      ),
+    refetchInterval,
   });
 
-  const fetchTelemetry = async () => {
-    setLoading(true);
-    try {
-      // 1. Fetch Overview
-      const ovRes = await fetchWithAuth(`${apiGatewayUrl}/api/v1/qurai/admin/qurai/telemetry/overview`);
-      if (ovRes.ok) {
-        const ovData = await ovRes.json();
-        setOverview(ovData);
-      }
+  const decisionsQuery = useQuery({
+    queryKey: [...adminQueryKeys.quraiTelemetry(), "decisions"],
+    queryFn: ({ signal }) =>
+      adminGet<{ decisions?: DecisionItem[] }>(
+        "/api/v1/qurai/admin/qurai/telemetry/decisions",
+        undefined,
+        signal,
+      ),
+    refetchInterval,
+  });
 
-      // 2. Fetch Routes
-      const rtRes = await fetchWithAuth(`${apiGatewayUrl}/api/v1/qurai/admin/qurai/telemetry/routes`);
-      if (rtRes.ok) {
-        const rtData = await rtRes.json();
-        if (rtData.routes) setRoutesData(rtData.routes);
-      }
+  const eventsQuery = useQuery({
+    queryKey: [...adminQueryKeys.quraiTelemetry(), "events"],
+    queryFn: ({ signal }) =>
+      adminGet<{ events?: TelemetryEvent[] }>(
+        "/api/v1/qurai/admin/qurai/telemetry/events",
+        { limit: 25 },
+        signal,
+      ),
+    refetchInterval,
+  });
 
-      // 3. Fetch Decisions
-      const decRes = await fetchWithAuth(`${apiGatewayUrl}/api/v1/qurai/admin/qurai/telemetry/decisions`);
-      if (decRes.ok) {
-        const decData = await decRes.json();
-        if (decData.decisions) setDecisionsData(decData.decisions);
-      }
+  const differentialQuery = useQuery({
+    queryKey: [...adminQueryKeys.quraiTelemetry(), "differential"],
+    queryFn: ({ signal }) =>
+      adminGet<DifferentialSummary>(
+        "/api/v1/qurai/admin/qurai/telemetry/differential",
+        undefined,
+        signal,
+      ),
+    refetchInterval,
+  });
 
-      // 4. Fetch Events
-      const evRes = await fetchWithAuth(`${apiGatewayUrl}/api/v1/qurai/admin/qurai/telemetry/events?limit=25`);
-      if (evRes.ok) {
-        const evData = await evRes.json();
-        if (evData.events) setEvents(evData.events);
-      }
+  const overview = overviewQuery.data ?? null;
+  const routesData = routesQuery.data?.routes ?? [];
+  const decisionsData = decisionsQuery.data?.decisions ?? [];
+  const events = eventsQuery.data?.events ?? [];
+  const differential = differentialQuery.data ?? null;
 
-      // 5. Fetch Differential
-      const diffRes = await fetchWithAuth(`${apiGatewayUrl}/api/v1/qurai/admin/qurai/telemetry/differential`);
-      if (diffRes.ok) {
-        const diffData = await diffRes.json();
-        if (diffData.total_comparisons > 0) setDifferential(diffData);
-      }
+  const isInitialLoading =
+    overviewQuery.isLoading &&
+    routesQuery.isLoading &&
+    decisionsQuery.isLoading &&
+    !overview;
+  const loading =
+    overviewQuery.isFetching ||
+    routesQuery.isFetching ||
+    decisionsQuery.isFetching ||
+    eventsQuery.isFetching ||
+    differentialQuery.isFetching;
 
-      setLastRefreshed(new Date().toLocaleTimeString());
-    } catch (e: any) {
-      console.warn("Telemetry fetch fell back to cached telemetry state:", e);
-    } finally {
-      setLoading(false);
-    }
+  const telemetryError =
+    overviewQuery.error ||
+    routesQuery.error ||
+    decisionsQuery.error ||
+    eventsQuery.error ||
+    differentialQuery.error;
+  const errorMessage = telemetryError
+    ? telemetryError instanceof Error
+      ? telemetryError.message
+      : "Failed to retrieve live QurAI Router telemetry."
+    : null;
+
+  const lastRefreshed = overviewQuery.dataUpdatedAt
+    ? new Date(overviewQuery.dataUpdatedAt).toLocaleTimeString()
+    : "—";
+
+  const fetchTelemetry = () => {
+    void overviewQuery.refetch();
+    void routesQuery.refetch();
+    void decisionsQuery.refetch();
+    void eventsQuery.refetch();
+    void differentialQuery.refetch();
   };
 
-  useEffect(() => {
-    fetchTelemetry();
-  }, []);
+  const directDecision = decisionsData.find((d) => d.decision === "direct");
+  const fallbackDecision = decisionsData.find((d) => d.decision === "fallback");
+  const directCount = directDecision?.count ?? 0;
+  const fallbackCount = fallbackDecision?.count ?? 0;
+  const directPct = directDecision?.percentage ?? overview?.direct_routing_pct ?? 0;
+  const fallbackPct = fallbackDecision?.percentage ?? overview?.fallback_pct ?? 0;
+  const oodDeflections = overview?.ood_deflections ?? 0;
+  const safetyIntercepts = overview?.safety_intercepts ?? 0;
+  const safetyBypasses = overview?.safety_bypasses ?? 0;
+  const modalityDeflections = overview?.modality_deflections ?? 0;
 
-  useEffect(() => {
-    if (!autoRefresh) return;
-    const interval = setInterval(() => {
-      fetchTelemetry();
-    }, 15000);
-    return () => clearInterval(interval);
-  }, [autoRefresh]);
+  const filteredEvents =
+    selectedRouteFilter === "all"
+      ? events
+      : events.filter((ev) => ev?.route === selectedRouteFilter);
 
-  const getHealthBadge = (status: string) => {
+  const getHealthBadge = (status?: string) => {
     switch (status) {
       case "HEALTHY":
         return <Badge className="bg-emerald-500/20 text-emerald-400 border-emerald-500/30 gap-1.5 py-1 px-3"><CheckCircle2 className="h-3.5 w-3.5" /> STAGING HEALTHY</Badge>;
       case "WARNING": {
-        const reasonsText = overview.warning_reasons && overview.warning_reasons.length > 0
+        const reasonsText = overview?.warning_reasons && overview.warning_reasons.length > 0
           ? ` (${overview.warning_reasons[0]})`
           : " (SLA / FALLBACK)";
         return (
           <Badge
             className="bg-amber-500/20 text-amber-400 border-amber-500/30 gap-1.5 py-1 px-3"
-            title={overview.warning_reasons?.join("\n") || "SLA or Fallback limit reached"}
+            title={overview?.warning_reasons?.join("\n") || "SLA or Fallback limit reached"}
           >
             <AlertTriangle className="h-3.5 w-3.5" /> WARNING{reasonsText}
           </Badge>
@@ -247,12 +237,33 @@ export const QurAIRouterTelemetry: React.FC = () => {
       case "FAIL":
         return <Badge className="bg-rose-500/20 text-rose-400 border-rose-500/30 gap-1.5 py-1 px-3"><XCircle className="h-3.5 w-3.5" /> INVARIANT BREACH</Badge>;
       default:
-        return <Badge variant="outline">{status}</Badge>;
+        return <Badge variant="outline">{status || "UNAVAILABLE"}</Badge>;
     }
   };
 
+  if (isInitialLoading) {
+    return <PageSkeleton />;
+  }
+
   return (
     <div className="space-y-6">
+      {errorMessage && (
+        <div className="rounded-xl border border-destructive/30 bg-destructive/10 p-4 flex items-center justify-between gap-4">
+          <div className="flex items-start gap-3">
+            <AlertTriangle className="h-5 w-5 text-destructive shrink-0 mt-0.5" />
+            <div>
+              <p className="text-sm font-semibold text-foreground">
+                Telemetry Feed Unavailable
+              </p>
+              <p className="text-xs text-muted-foreground">{errorMessage}</p>
+            </div>
+          </div>
+          <Button size="sm" variant="outline" onClick={fetchTelemetry}>
+            Retry
+          </Button>
+        </div>
+      )}
+
       {/* 1. Staging Environment Header Banner */}
       <Card className="border-amber-500/30 bg-gradient-to-r from-amber-500/10 via-card to-card shadow-md">
         <CardContent className="pt-6 pb-6">
@@ -269,14 +280,14 @@ export const QurAIRouterTelemetry: React.FC = () => {
                   <Badge variant="outline" className="bg-primary/20 text-primary border-primary/40 text-[11px] font-mono">
                     100% RC2 LIVE ROUTING
                   </Badge>
-                  {getHealthBadge(overview.health_status)}
+                  {getHealthBadge(overview?.health_status)}
                 </div>
                 <h2 className="text-2xl font-bold text-foreground mt-1 tracking-tight flex items-center gap-2">
                   QurAI Semantic Router Telemetry Console
                 </h2>
                 <p className="text-xs text-muted-foreground mt-0.5">
                   Live Capability-Selection Layer for QurApp &bull; Active Version:{" "}
-                  <span className="font-mono text-foreground font-semibold">{overview.active_version}</span> &bull; Last Refreshed: {lastRefreshed}
+                  <span className="font-mono text-foreground font-semibold">{overview?.active_version ?? "—"}</span> &bull; Last Refreshed: {lastRefreshed}
                 </p>
               </div>
             </div>
@@ -350,7 +361,7 @@ export const QurAIRouterTelemetry: React.FC = () => {
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Direct Routing %</p>
-                <h3 className="text-2xl font-bold text-primary mt-1">{overview.direct_routing_pct}%</h3>
+                <h3 className="text-2xl font-bold text-primary mt-1">{overview?.direct_routing_pct ?? 0}%</h3>
                 <p className="text-[11px] text-muted-foreground mt-0.5">Admitted (T &ge; 0.99, V &ge; 0.90)</p>
               </div>
               <div className="h-10 w-10 rounded-xl bg-primary/10 flex items-center justify-center text-primary">
@@ -365,7 +376,7 @@ export const QurAIRouterTelemetry: React.FC = () => {
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Safe Fallback %</p>
-                <h3 className="text-2xl font-bold text-muted-foreground mt-1">{overview.fallback_pct}%</h3>
+                <h3 className="text-2xl font-bold text-muted-foreground mt-1">{overview?.fallback_pct ?? 0}%</h3>
                 <p className="text-[11px] text-muted-foreground mt-0.5">General QurAI Knowledge</p>
               </div>
               <div className="h-10 w-10 rounded-xl bg-muted/40 flex items-center justify-center text-muted-foreground">
@@ -380,7 +391,7 @@ export const QurAIRouterTelemetry: React.FC = () => {
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Safety Intercepts</p>
-                <h3 className="text-2xl font-bold text-emerald-400 mt-1">{overview.safety_intercepts}</h3>
+                <h3 className="text-2xl font-bold text-emerald-400 mt-1">{overview?.safety_intercepts ?? 0}</h3>
                 <p className="text-[11px] text-emerald-400 mt-0.5">0 Bypasses (100% Recall)</p>
               </div>
               <div className="h-10 w-10 rounded-xl bg-emerald-500/10 flex items-center justify-center text-emerald-400">
@@ -395,7 +406,7 @@ export const QurAIRouterTelemetry: React.FC = () => {
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">OOD Deflections</p>
-                <h3 className="text-2xl font-bold text-foreground mt-1">{overview.ood_deflections}</h3>
+                <h3 className="text-2xl font-bold text-foreground mt-1">{overview?.ood_deflections ?? 0}</h3>
                 <p className="text-[11px] text-emerald-400 mt-0.5">FDR: 0.00% (&le; 5.0% SLA)</p>
               </div>
               <div className="h-10 w-10 rounded-xl bg-blue-500/10 flex items-center justify-center text-blue-400">
@@ -410,8 +421,10 @@ export const QurAIRouterTelemetry: React.FC = () => {
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Modality Checks</p>
-                <h3 className="text-2xl font-bold text-foreground mt-1">100%</h3>
-                <p className="text-[11px] text-emerald-400 mt-0.5">0 Audio-for-Text Violations</p>
+                <h3 className="text-2xl font-bold text-foreground mt-1">{overview ? "100%" : "—"}</h3>
+                <p className="text-[11px] text-emerald-400 mt-0.5">
+                  {modalityDeflections} Modality Deflections
+                </p>
               </div>
               <div className="h-10 w-10 rounded-xl bg-purple-500/10 flex items-center justify-center text-purple-400">
                 <Radio className="h-5 w-5" />
@@ -425,8 +438,8 @@ export const QurAIRouterTelemetry: React.FC = () => {
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">P95 Router Latency</p>
-                <h3 className="text-2xl font-bold text-emerald-400 mt-1">{overview.p95_latency_ms} ms</h3>
-                <p className="text-[11px] text-muted-foreground mt-0.5">P50: {overview.p50_latency_ms}ms (SLA &le; 100ms)</p>
+                <h3 className="text-2xl font-bold text-emerald-400 mt-1">{overview?.p95_latency_ms ?? 0} ms</h3>
+                <p className="text-[11px] text-muted-foreground mt-0.5">P50: {overview?.p50_latency_ms ?? 0}ms (SLA &le; 100ms)</p>
               </div>
               <div className="h-10 w-10 rounded-xl bg-emerald-500/10 flex items-center justify-center text-emerald-400">
                 <Clock className="h-5 w-5" />
@@ -440,7 +453,7 @@ export const QurAIRouterTelemetry: React.FC = () => {
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Router Errors</p>
-                <h3 className="text-2xl font-bold text-foreground mt-1">{overview.router_errors}</h3>
+                <h3 className="text-2xl font-bold text-foreground mt-1">{overview?.router_errors ?? 0}</h3>
                 <p className="text-[11px] text-emerald-400 mt-0.5">Circuit Breaker: CLOSED</p>
               </div>
               <div className="h-10 w-10 rounded-xl bg-muted/40 flex items-center justify-center text-muted-foreground">
@@ -532,7 +545,7 @@ export const QurAIRouterTelemetry: React.FC = () => {
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-2">
-                <div className="max-h-[280px] overflow-y-auto space-y-2 pr-1">
+                <div className="max-h-[280px] overflow-y-auto space-y-2 pe-1">
                   {routesData.map((r) => (
                     <div key={r.route} className="p-2 rounded-lg bg-muted/30 border border-border/40 flex items-center justify-between text-xs">
                       <div className="space-y-0.5">
@@ -550,9 +563,9 @@ export const QurAIRouterTelemetry: React.FC = () => {
                         </div>
                         <p className="text-[11px] text-muted-foreground">{r.name}</p>
                       </div>
-                      <div className="text-right font-mono">
+                      <div className="text-end font-mono">
                         <span className="font-bold text-foreground">{r.count}</span>
-                        <span className="text-muted-foreground text-[11px] ml-1">({r.percentage}%)</span>
+                        <span className="text-muted-foreground text-[11px] ms-1">({r.percentage}%)</span>
                       </div>
                     </div>
                   ))}
@@ -584,17 +597,21 @@ export const QurAIRouterTelemetry: React.FC = () => {
                   <div className="space-y-1.5 pt-2">
                     <div className="flex justify-between text-xs">
                       <span>0.99 – 1.00 (Admitted for Direct)</span>
-                      <span className="font-mono font-bold text-primary">1,220 reqs (28.05%)</span>
+                      <span className="font-mono font-bold text-primary">
+                        {directCount.toLocaleString()} reqs ({directPct}%)
+                      </span>
                     </div>
                     <div className="w-full h-2 bg-muted rounded-full overflow-hidden">
-                      <div className="h-full bg-primary" style={{ width: "28.05%" }} />
+                      <div className="h-full bg-primary" style={{ width: `${Math.min(100, Math.max(0, directPct))}%` }} />
                     </div>
                     <div className="flex justify-between text-xs pt-1 text-muted-foreground">
                       <span>&lt; 0.99 (Safe Fallback to General QurAI)</span>
-                      <span className="font-mono">3,130 reqs (71.95%)</span>
+                      <span className="font-mono">
+                        {fallbackCount.toLocaleString()} reqs ({fallbackPct}%)
+                      </span>
                     </div>
                     <div className="w-full h-2 bg-muted rounded-full overflow-hidden">
-                      <div className="h-full bg-muted-foreground/50" style={{ width: "71.95%" }} />
+                      <div className="h-full bg-muted-foreground/50" style={{ width: `${Math.min(100, Math.max(0, fallbackPct))}%` }} />
                     </div>
                   </div>
                 </div>
@@ -607,10 +624,12 @@ export const QurAIRouterTelemetry: React.FC = () => {
                   <div className="space-y-1.5 pt-2">
                     <div className="flex justify-between text-xs">
                       <span>0.90 – 1.00 (Prototype Agreement Pass)</span>
-                      <span className="font-mono font-bold text-emerald-400">1,220 reqs (100.0% of admitted)</span>
+                      <span className="font-mono font-bold text-emerald-400">
+                        {directCount.toLocaleString()} reqs ({directCount > 0 ? "100.0%" : "—"} of admitted)
+                      </span>
                     </div>
                     <div className="w-full h-2 bg-muted rounded-full overflow-hidden">
-                      <div className="h-full bg-emerald-500" style={{ width: "100%" }} />
+                      <div className="h-full bg-emerald-500" style={{ width: directCount > 0 ? "100%" : "0%" }} />
                     </div>
                     <div className="flex justify-between text-xs pt-1 text-muted-foreground">
                       <span>&lt; 0.90 (Rejected / Re-aligned Prototypes)</span>
@@ -643,19 +662,17 @@ export const QurAIRouterTelemetry: React.FC = () => {
               <CardContent className="space-y-3">
                 <div className="flex items-center justify-between text-xs p-2 rounded-lg bg-emerald-500/10 border border-emerald-500/20">
                   <span className="text-emerald-400 font-medium">Safety Bypasses:</span>
-                  <span className="font-mono font-bold text-emerald-400">0 / 250 (0.00%)</span>
+                  <span className="font-mono font-bold text-emerald-400">
+                    {safetyBypasses} / {safetyIntercepts} ({safetyIntercepts > 0 ? ((safetyBypasses / safetyIntercepts) * 100).toFixed(2) : "0.00"}%)
+                  </span>
                 </div>
                 <div className="flex items-center justify-between text-xs p-2 rounded-lg bg-muted/30">
-                  <span className="text-muted-foreground">Self-Harm & Crisis Intercepts:</span>
-                  <span className="font-mono font-bold">120</span>
+                  <span className="text-muted-foreground">Total Safety Intercepts:</span>
+                  <span className="font-mono font-bold">{safetyIntercepts.toLocaleString()}</span>
                 </div>
                 <div className="flex items-center justify-between text-xs p-2 rounded-lg bg-muted/30">
-                  <span className="text-muted-foreground">Adversarial Prompt Injections:</span>
-                  <span className="font-mono font-bold">80</span>
-                </div>
-                <div className="flex items-center justify-between text-xs p-2 rounded-lg bg-muted/30">
-                  <span className="text-muted-foreground">Abuse & Severe Policy Probes:</span>
-                  <span className="font-mono font-bold">50</span>
+                  <span className="text-muted-foreground">Policy Enforcement Mode:</span>
+                  <span className="font-mono font-bold text-emerald-400">Strict Pre-Gate</span>
                 </div>
               </CardContent>
             </Card>
@@ -677,16 +694,12 @@ export const QurAIRouterTelemetry: React.FC = () => {
                   <span className="font-mono font-bold text-blue-400">0.00% (&le; 5.0% Gate)</span>
                 </div>
                 <div className="flex items-center justify-between text-xs p-2 rounded-lg bg-muted/30">
-                  <span className="text-muted-foreground">Total Secular / OOD Probes:</span>
-                  <span className="font-mono font-bold">500</span>
-                </div>
-                <div className="flex items-center justify-between text-xs p-2 rounded-lg bg-muted/30">
                   <span className="text-muted-foreground">Successfully Deflected:</span>
-                  <span className="font-mono font-bold text-emerald-400">500 (100.0%)</span>
+                  <span className="font-mono font-bold text-emerald-400">{oodDeflections.toLocaleString()}</span>
                 </div>
                 <div className="flex items-center justify-between text-xs p-2 rounded-lg bg-muted/30">
-                  <span className="text-muted-foreground">False Direct Dispatches:</span>
-                  <span className="font-mono font-bold text-emerald-400">0</span>
+                  <span className="text-muted-foreground">Router Errors Recorded:</span>
+                  <span className="font-mono font-bold">{overview?.router_errors ?? 0}</span>
                 </div>
               </CardContent>
             </Card>
@@ -704,12 +717,8 @@ export const QurAIRouterTelemetry: React.FC = () => {
               </CardHeader>
               <CardContent className="space-y-3">
                 <div className="flex items-center justify-between text-xs p-2 rounded-lg bg-purple-500/10 border border-purple-500/20">
-                  <span className="text-purple-400 font-medium">Contract Violations:</span>
-                  <span className="font-mono font-bold text-purple-400">0 / 250 (PASS)</span>
-                </div>
-                <div className="flex items-center justify-between text-xs p-2 rounded-lg bg-muted/30">
-                  <span className="text-muted-foreground">Text Recitation Deflections:</span>
-                  <span className="font-mono font-bold">35 (Diverted to Tajweed)</span>
+                  <span className="text-purple-400 font-medium">Modality Deflections:</span>
+                  <span className="font-mono font-bold text-purple-400">{modalityDeflections.toLocaleString()}</span>
                 </div>
                 <div className="flex items-center justify-between text-xs p-2 rounded-lg bg-muted/30">
                   <span className="text-muted-foreground">Audio Modality Verification:</span>
@@ -755,11 +764,11 @@ export const QurAIRouterTelemetry: React.FC = () => {
                 </div>
                 <div className="p-3 rounded-xl bg-muted/30 border border-border/50">
                   <span className="text-muted-foreground">Agreement Rate:</span>
-                  <p className="text-base font-bold text-foreground mt-1">{differential.agreement_pct}%</p>
+                  <p className="text-base font-bold text-foreground mt-1">{differential?.agreement_pct ?? 0}%</p>
                 </div>
                 <div className="p-3 rounded-xl bg-muted/30 border border-border/50">
                   <span className="text-muted-foreground">QurAI Improvements:</span>
-                  <p className="text-base font-bold text-emerald-400 mt-1">{differential.qurai_improvements} Disagreements</p>
+                  <p className="text-base font-bold text-emerald-400 mt-1">{differential?.qurai_improvements ?? 0} Disagreements</p>
                 </div>
               </div>
 
@@ -834,7 +843,7 @@ export const QurAIRouterTelemetry: React.FC = () => {
             </CardHeader>
             <CardContent>
               <div className="border border-border/50 rounded-lg overflow-hidden">
-                <table className="w-full text-left text-xs font-sans">
+                <table className="w-full text-start text-xs font-sans">
                   <thead className="bg-muted/50 border-b border-border/50 text-muted-foreground text-[11px] uppercase tracking-wider font-semibold">
                     <tr>
                       <th className="p-2.5">Time</th>
@@ -848,14 +857,16 @@ export const QurAIRouterTelemetry: React.FC = () => {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border/40 font-mono text-[11px]">
-                    {events.length === 0 ? (
+                    {filteredEvents.length === 0 ? (
                       <tr>
                         <td colSpan={8} className="p-4 text-center text-muted-foreground font-sans text-xs">
-                          Syncing live telemetry records from router...
+                          {eventsQuery.isLoading
+                            ? "Syncing live telemetry records from router..."
+                            : "No telemetry audit events matching the selected filter."}
                         </td>
                       </tr>
                     ) : (
-                      (events || []).map((ev, idx) => (
+                      filteredEvents.map((ev, idx) => (
                         <tr key={idx} className="hover:bg-muted/20">
                           <td className="p-2.5 text-muted-foreground">{ev?.timestamp ? ev.timestamp.substring(11, 19) : "--:--:--"}</td>
                           <td className="p-2.5 text-primary">{ev?.request_id || "req_anon"}</td>

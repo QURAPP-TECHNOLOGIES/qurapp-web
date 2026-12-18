@@ -1,69 +1,77 @@
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
+import {
+  AreaChart,
+  Area,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  ResponsiveContainer,
+} from "recharts";
+import { AccessibleChartCard } from "@/components/dashboard/shell/AccessibleChartCard";
+import { useLanguage } from "@/i18n/LanguageContext";
+import { formatLocaleNumber } from "@/lib/localeFormat";
 
-const data = [
-  { month: "Jan", users: 4000, active: 2400 },
-  { month: "Feb", users: 5200, active: 3100 },
-  { month: "Mar", users: 6800, active: 4200 },
-  { month: "Apr", users: 8500, active: 5400 },
-  { month: "May", users: 11200, active: 7200 },
-  { month: "Jun", users: 14500, active: 9800 },
-  { month: "Jul", users: 18200, active: 12400 },
-];
+export interface UserGrowthPoint {
+  label: string;
+  registered: number;
+  active: number;
+  previousActive?: number;
+}
 
-export function UserGrowthChart() {
+export function UserGrowthChart({ data = [] }: { data?: UserGrowthPoint[] }) {
+  const { t, language } = useLanguage();
+
+  const rows = data.map((row) => ({
+    label: row.label,
+    registered: formatLocaleNumber(row.registered, language),
+    active: formatLocaleNumber(row.active, language),
+  }));
+
   return (
-    <Card className="bg-card border-border/50 col-span-2">
-      <CardHeader>
-        <CardTitle className="text-foreground">User Growth</CardTitle>
-      </CardHeader>
-      <CardContent>
-        <div className="h-[300px]">
-          <ResponsiveContainer width="100%" height="100%">
-            <AreaChart data={data}>
-              <defs>
-                <linearGradient id="colorUsers" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="hsl(var(--primary))" stopOpacity={0.3} />
-                  <stop offset="95%" stopColor="hsl(var(--primary))" stopOpacity={0} />
-                </linearGradient>
-                <linearGradient id="colorActive" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="hsl(142, 76%, 36%)" stopOpacity={0.3} />
-                  <stop offset="95%" stopColor="hsl(142, 76%, 36%)" stopOpacity={0} />
-                </linearGradient>
-              </defs>
-              <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
-              <XAxis dataKey="month" stroke="hsl(var(--muted-foreground))" fontSize={12} />
-              <YAxis stroke="hsl(var(--muted-foreground))" fontSize={12} />
-              <Tooltip
-                contentStyle={{
-                  backgroundColor: "hsl(var(--card))",
-                  border: "1px solid hsl(var(--border))",
-                  borderRadius: "8px",
-                  color: "hsl(var(--foreground))"
-                }}
-              />
-              <Area
-                type="monotone"
-                dataKey="users"
-                stroke="hsl(var(--primary))"
-                fillOpacity={1}
-                fill="url(#colorUsers)"
-                strokeWidth={2}
-                name="Total Users"
-              />
-              <Area
-                type="monotone"
-                dataKey="active"
-                stroke="hsl(142, 76%, 36%)"
-                fillOpacity={1}
-                fill="url(#colorActive)"
-                strokeWidth={2}
-                name="Active Users"
-              />
-            </AreaChart>
-          </ResponsiveContainer>
+    <AccessibleChartCard
+      title={t.dashboard.overview.userGrowthTitle}
+      tableCaption={t.dashboard.overview.userGrowthTitle}
+      columns={[
+        { key: "label", label: "Period" },
+        { key: "registered", label: "Registered" },
+        { key: "active", label: "Active" },
+      ]}
+      rows={rows}
+    >
+      {data.length === 0 ? (
+        <div className="h-[280px] flex items-center justify-center text-xs text-muted-foreground">
+          No growth series ingested for the selected period yet.
         </div>
-      </CardContent>
-    </Card>
+      ) : (
+        <ResponsiveContainer width="100%" height={280}>
+          <AreaChart data={data}>
+            <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
+            <XAxis dataKey="label" stroke="hsl(var(--muted-foreground))" fontSize={12} />
+            <YAxis stroke="hsl(var(--muted-foreground))" fontSize={12} />
+            <Tooltip
+              contentStyle={{
+                backgroundColor: "hsl(var(--card))",
+                border: "1px solid hsl(var(--border))",
+                borderRadius: "8px",
+              }}
+            />
+            <Area
+              type="monotone"
+              dataKey="registered"
+              stroke="hsl(var(--primary))"
+              fill="hsl(var(--primary) / 0.2)"
+              strokeWidth={2}
+            />
+            <Area
+              type="monotone"
+              dataKey="active"
+              stroke="hsl(142, 76%, 36%)"
+              fill="hsl(142, 76%, 36%, 0.15)"
+              strokeWidth={2}
+            />
+          </AreaChart>
+        </ResponsiveContainer>
+      )}
+    </AccessibleChartCard>
   );
 }

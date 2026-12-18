@@ -1,5 +1,4 @@
 import { lazy, Suspense } from "react";
-import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -34,7 +33,20 @@ const ClipSharePage = lazy(() => import("./pages/ClipSharePage"));
 const AppInviteLandingPage = lazy(() => import("./pages/AppInviteLandingPage"));
 const NotFound = lazy(() => import("./pages/NotFound"));
 
-const queryClient = new QueryClient();
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      staleTime: 30_000,
+      gcTime: 5 * 60_000,
+      refetchOnWindowFocus: false,
+      retry: (failureCount, error) => {
+        const status = (error as { status?: number })?.status;
+        if (status && [400, 401, 403, 404, 422].includes(status)) return false;
+        return failureCount < 2;
+      },
+    },
+  },
+});
 
 // Page loading fallback spinner
 const PageLoader = () => (
@@ -57,8 +69,7 @@ const App = () => (
     <QueryClientProvider client={queryClient}>
       <LanguageProvider>
         <TooltipProvider>
-          <Toaster />
-          <Sonner />
+          <Sonner richColors closeButton />
           <Analytics />
           <BrowserRouter>
             <Suspense fallback={<PageLoader />}>
@@ -120,7 +131,7 @@ const App = () => (
                 {/* Auth & Admin Control Plane */}
                 <Route path="/auth" element={<Auth />} />
                 <Route
-                  path="/dashboard"
+                  path="/dashboard/*"
                   element={
                     <ProtectedRoute>
                       <Dashboard />
@@ -129,11 +140,11 @@ const App = () => (
                 />
                 <Route
                   path="/qurai/router"
-                  element={<Navigate to="/dashboard?tab=qurai-router" replace />}
+                  element={<Navigate to="/dashboard/qurai-router" replace />}
                 />
                 <Route
                   path="/moderation"
-                  element={<Navigate to="/dashboard?tab=moderation" replace />}
+                  element={<Navigate to="/dashboard/moderation" replace />}
                 />
 
                 {/* Root @username profile handle route */}

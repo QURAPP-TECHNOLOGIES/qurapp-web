@@ -19,7 +19,11 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
-import { fetchWithAuth } from "@/lib/api";
+import { apiGatewayUrl, fetchWithAuth } from "@/lib/api";
+import { getErrorMessage } from "@/lib/errors";
+import { useLanguage } from "@/i18n/LanguageContext";
+import { formatLocaleDateTime } from "@/lib/localeFormat";
+import { ConfirmDialog } from "@/components/dashboard/shell/ConfirmDialog";
 
 type Subscriber = {
   id: string;
@@ -54,20 +58,32 @@ export function EmailManagement() {
   const [selectedInquiry, setSelectedInquiry] = useState<ContactInquiry | null>(null);
   const [replyText, setReplyText] = useState("");
 
-  const getReplies = (inquiry: ContactInquiry | null) => {
+  const getReplies = (
+    inquiry: ContactInquiry | null,
+  ): Array<{ text: string; repliedAt: string | null }> => {
     if (!inquiry || !inquiry.replyMessage) return [];
     try {
-      const parsed = JSON.parse(inquiry.replyMessage);
+      const parsed = JSON.parse(inquiry.replyMessage) as unknown;
       if (Array.isArray(parsed)) {
-        return parsed;
+        return parsed.map((item) => {
+          const obj = (item ?? {}) as { text?: unknown; repliedAt?: unknown };
+          return {
+            text: String(obj.text ?? ""),
+            repliedAt: obj.repliedAt ? String(obj.repliedAt) : null,
+          };
+        });
       }
-    } catch {}
+    } catch {
+      // Treat non-JSON legacy replyMessage as plain string below
+    }
     return [{ text: inquiry.replyMessage, repliedAt: inquiry.repliedAt }];
   };
   const [sendingReplyId, setSendingReplyId] = useState<string | null>(null);
+  const [pendingDeleteInquiryId, setPendingDeleteInquiryId] = useState<string | null>(null);
+  const [deletingInquiry, setDeletingInquiry] = useState(false);
 
   const { toast } = useToast();
-  const apiGatewayUrl = import.meta.env.VITE_API_URL || "http://localhost:8080";
+  const { language } = useLanguage();
 
   const fetchSubscribers = useCallback(async () => {
     setLoading(true);
@@ -79,17 +95,17 @@ export function EmailManagement() {
       } else {
         throw new Error("Failed to fetch waitlist subscribers from backend.");
       }
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error("Error fetching waitlist:", error);
       toast({
         title: "Error Loading Waitlist",
-        description: error?.message || String(error),
+        description: getErrorMessage(error),
         variant: "destructive",
       });
     } finally {
       setLoading(false);
     }
-  }, [apiGatewayUrl, toast]);
+  }, [toast]);
 
   const fetchInquiries = useCallback(async () => {
     setInquiriesLoading(true);
@@ -101,17 +117,17 @@ export function EmailManagement() {
       } else {
         throw new Error("Failed to fetch contact inquiries.");
       }
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error("Error fetching inquiries:", error);
       toast({
         title: "Error Loading Inquiries",
-        description: error?.message || String(error),
+        description: getErrorMessage(error),
         variant: "destructive",
       });
     } finally {
       setInquiriesLoading(false);
     }
-  }, [apiGatewayUrl, toast]);
+  }, [toast]);
 
   useEffect(() => {
     if (activeTab === "list") {
@@ -148,10 +164,10 @@ export function EmailManagement() {
         const errData = await res.json();
         throw new Error(errData?.message || "Failed to submit reply email.");
       }
-    } catch (error: any) {
+    } catch (error: unknown) {
       toast({
         title: "Reply Failed",
-        description: error?.message || String(error),
+        description: getErrorMessage(error),
         variant: "destructive",
       });
     } finally {
@@ -159,8 +175,14 @@ export function EmailManagement() {
     }
   };
 
-  const handleDeleteInquiry = async (id: string) => {
-    if (!confirm("Are you sure you want to delete this contact message?")) return;
+  const handleDeleteInquiry = (id: string) => {
+    setPendingDeleteInquiryId(id);
+  };
+
+  const confirmDeleteInquiry = async () => {
+    if (!pendingDeleteInquiryId) return;
+    const id = pendingDeleteInquiryId;
+    setDeletingInquiry(true);
     try {
       const res = await fetchWithAuth(`${apiGatewayUrl}/api/v1/contact/${id}`, {
         method: "DELETE",
@@ -175,15 +197,18 @@ export function EmailManagement() {
         if (selectedInquiry?.id === id) {
           setSelectedInquiry(null);
         }
+        setPendingDeleteInquiryId(null);
       } else {
         throw new Error("Failed to delete contact inquiry.");
       }
-    } catch (error: any) {
+    } catch (error: unknown) {
       toast({
         title: "Delete Failed",
-        description: error?.message || String(error),
+        description: error instanceof Error ? error.message : String(error),
         variant: "destructive",
       });
+    } finally {
+      setDeletingInquiry(false);
     }
   };
 
@@ -203,10 +228,10 @@ export function EmailManagement() {
       } else {
         throw new Error("Failed to delete subscriber entry.");
       }
-    } catch (error: any) {
+    } catch (error: unknown) {
       toast({
         title: "Delete Failed",
-        description: error?.message || String(error),
+        description: getErrorMessage(error),
         variant: "destructive",
       });
     } finally {
@@ -237,13 +262,7 @@ export function EmailManagement() {
   });
 
   const formatDate = (dateStr: string) => {
-    return new Date(dateStr).toLocaleDateString("en-US", {
-      month: "short",
-      day: "numeric",
-      year: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
-    });
+    return formatLocaleDateTime(dateStr, language);
   };
 
   // Ready-made Templates data
@@ -526,12 +545,12 @@ export function EmailManagement() {
           {/* Search Filter */}
           <div className="flex gap-4">
             <div className="relative flex-1">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+              <Search className="absolute start-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
               <Input
                 placeholder="Search by email, phone, or platform..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="pl-10"
+                className="ps-10"
               />
             </div>
           </div>
@@ -551,14 +570,15 @@ export function EmailManagement() {
               </div>
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse">
+                <table className="w-full text-start border-collapse">
+                  <caption className="sr-only">Waitlist subscribers</caption>
                   <thead>
                     <tr className="border-b border-border/50 bg-muted/40 text-xs font-mono uppercase tracking-wider text-muted-foreground">
-                      <th className="p-4 font-semibold">Contact Info</th>
-                      <th className="p-4 font-semibold">Registered Platform</th>
-                      <th className="p-4 font-semibold">Type</th>
-                      <th className="p-4 font-semibold">Registration Date</th>
-                      <th className="p-4 text-right font-semibold">Actions</th>
+                      <th scope="col" className="p-4 font-semibold">Contact Info</th>
+                      <th scope="col" className="p-4 font-semibold">Registered Platform</th>
+                      <th scope="col" className="p-4 font-semibold">Type</th>
+                      <th scope="col" className="p-4 font-semibold">Registration Date</th>
+                      <th scope="col" className="p-4 text-end font-semibold">Actions</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border/50 text-sm">
@@ -573,13 +593,13 @@ export function EmailManagement() {
                         <td className="p-4 font-medium text-foreground">
                           <div className="flex flex-col">
                             {sub.email && (
-                              <span className="flex items-center gap-1.5 text-foreground">
+                              <span dir="ltr" className="flex items-center gap-1.5 text-foreground">
                                 <Mail className="h-3.5 w-3.5 opacity-60 text-primary" />
                                 {sub.email}
                               </span>
                             )}
                             {sub.phoneNumber && (
-                              <span className="flex items-center gap-1.5 text-muted-foreground text-xs mt-0.5">
+                              <span dir="ltr" className="flex items-center gap-1.5 text-muted-foreground text-xs mt-0.5">
                                 <Phone className="h-3.5 w-3.5 opacity-60 text-green-500" />
                                 {sub.phoneNumber}
                               </span>
@@ -613,10 +633,11 @@ export function EmailManagement() {
                             <span>{formatDate(sub.createdAt)}</span>
                           </div>
                         </td>
-                        <td className="p-4 text-right">
+                        <td className="p-4 text-end">
                           <Button
                             variant="ghost"
                             size="icon"
+                            aria-label={`Delete waitlist subscriber ${sub.email || sub.phoneNumber || sub.id}`}
                             className="text-red-500 hover:text-red-600 hover:bg-red-500/10"
                             disabled={isDeletingId === sub.id}
                             onClick={() => handleDeleteSubscriber(sub.id)}
@@ -747,15 +768,16 @@ export function EmailManagement() {
               </div>
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse">
+                <table className="w-full text-start border-collapse">
+                  <caption className="sr-only">Contact inquiries</caption>
                   <thead>
                     <tr className="border-b border-border/50 bg-muted/40 text-xs font-mono uppercase tracking-wider text-muted-foreground">
-                      <th className="p-4 font-semibold">Sender Details</th>
-                      <th className="p-4 font-semibold">Subject</th>
-                      <th className="p-4 font-semibold">Message Preview</th>
-                      <th className="p-4 font-semibold">Status</th>
-                      <th className="p-4 font-semibold">Date Submitted</th>
-                      <th className="p-4 text-right font-semibold">Actions</th>
+                      <th scope="col" className="p-4 font-semibold">Sender Details</th>
+                      <th scope="col" className="p-4 font-semibold">Subject</th>
+                      <th scope="col" className="p-4 font-semibold">Message Preview</th>
+                      <th scope="col" className="p-4 font-semibold">Status</th>
+                      <th scope="col" className="p-4 font-semibold">Date Submitted</th>
+                      <th scope="col" className="p-4 text-end font-semibold">Actions</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border/50 text-sm">
@@ -763,12 +785,12 @@ export function EmailManagement() {
                       <tr key={item.id} className="hover:bg-muted/20 transition-colors">
                         <td className="p-4">
                           <div className="flex flex-col">
-                            <span className="font-semibold text-foreground">{item.name}</span>
-                            <span className="text-xs text-muted-foreground">{item.email}</span>
+                            <span dir="auto" className="font-semibold text-foreground">{item.name}</span>
+                            <span dir="ltr" className="text-xs text-muted-foreground">{item.email}</span>
                           </div>
                         </td>
-                        <td className="p-4 font-medium text-foreground max-w-[150px] truncate">{item.subject}</td>
-                        <td className="p-4 text-muted-foreground max-w-[250px] truncate">{item.message}</td>
+                        <td dir="auto" className="p-4 font-medium text-foreground max-w-[150px] truncate">{item.subject}</td>
+                        <td dir="auto" className="p-4 text-muted-foreground max-w-[250px] truncate">{item.message}</td>
                         <td className="p-4">
                           <Badge
                             variant="outline"
@@ -784,7 +806,7 @@ export function EmailManagement() {
                           </Badge>
                         </td>
                         <td className="p-4 text-muted-foreground text-xs">{formatDate(item.createdAt)}</td>
-                        <td className="p-4 text-right space-x-2">
+                        <td className="p-4 text-end space-x-2">
                           <Button
                             variant="outline"
                             size="sm"
@@ -798,6 +820,7 @@ export function EmailManagement() {
                           <Button
                             variant="ghost"
                             size="icon"
+                            aria-label={`Delete inquiry from ${item.name}`}
                             className="text-red-500 hover:text-red-600 hover:bg-red-500/10 h-8 w-8"
                             onClick={() => handleDeleteInquiry(item.id)}
                           >
@@ -881,8 +904,8 @@ export function EmailManagement() {
                   <span className="block text-xs font-mono uppercase text-green-500 font-semibold">
                     Sent Replies ({getReplies(selectedInquiry).length})
                   </span>
-                  <div className="space-y-3 max-h-[30vh] overflow-y-auto pr-1">
-                    {getReplies(selectedInquiry).map((reply: any, idx: number) => (
+                  <div className="space-y-3 max-h-[30vh] overflow-y-auto pe-1">
+                    {getReplies(selectedInquiry).map((reply, idx: number) => (
                       <div key={idx} className="bg-green-500/5 border border-green-500/10 p-3.5 rounded-lg text-sm text-foreground whitespace-pre-wrap leading-relaxed relative">
                         <div className="flex justify-between items-center text-[10px] text-muted-foreground mb-1">
                           <span className="font-semibold text-green-600/80">Reply #{idx + 1}</span>
@@ -941,6 +964,19 @@ export function EmailManagement() {
           </div>
         </div>
       )}
+
+      <ConfirmDialog
+        open={Boolean(pendingDeleteInquiryId)}
+        onOpenChange={(open) => {
+          if (!open && !deletingInquiry) setPendingDeleteInquiryId(null);
+        }}
+        title="Delete Contact Message"
+        description="Are you sure you want to delete this contact message? This action cannot be undone."
+        confirmLabel="Delete Message"
+        variant="destructive"
+        loading={deletingInquiry}
+        onConfirm={() => void confirmDeleteInquiry()}
+      />
     </div>
   );
 }

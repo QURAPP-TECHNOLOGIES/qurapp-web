@@ -1,245 +1,267 @@
-import { useState, useEffect } from "react";
-import { motion, AnimatePresence } from "framer-motion";
-import { 
-  Bell, UserPlus, Award, AlertTriangle, MessageSquare, 
-  BookOpen, X, Check, Settings, Volume2, VolumeX 
+import { useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  AlertTriangle,
+  Bell,
+  Check,
+  CheckCheck,
+  CreditCard,
+  Database,
+  HeartHandshake,
+  RefreshCw,
+  ShieldAlert,
 } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { Switch } from "@/components/ui/switch";
+import { useLanguage } from "@/i18n/LanguageContext";
+import { adminGet, adminPatch } from "@/lib/adminApi";
+import { formatLocaleNumber, formatRelativeTime } from "@/lib/localeFormat";
 
-interface Notification {
+interface OperationalAlert {
   id: string;
-  type: "user" | "achievement" | "alert" | "message" | "content";
+  category: string;
+  severity: "info" | "warning" | "critical";
   title: string;
-  description: string;
-  time: string;
-  read: boolean;
-  urgent?: boolean;
+  message: string;
+  sourceService: string | null;
+  actionUrl: string | null;
+  acknowledged: boolean;
+  createdAt: string;
 }
 
-const initialNotifications: Notification[] = [
-  { id: "1", type: "user", title: "New user registered", description: "Maryam Ahmed joined QurApp", time: "Just now", read: false },
-  { id: "2", type: "achievement", title: "Milestone reached", description: "10,000 lessons completed today!", time: "5 min ago", read: false, urgent: true },
-  { id: "3", type: "alert", title: "Server load high", description: "CPU usage at 85%", time: "15 min ago", read: false, urgent: true },
-  { id: "4", type: "message", title: "New feedback received", description: "User submitted app review", time: "30 min ago", read: true },
-  { id: "5", type: "content", title: "Content updated", description: "Surah Al-Baqarah audio refreshed", time: "1 hour ago", read: true },
-  { id: "6", type: "user", title: "User upgraded", description: "Hassan Malik upgraded to premium", time: "2 hours ago", read: true },
-];
+interface OperationalAlertsResponse {
+  success: boolean;
+  items: OperationalAlert[];
+  unreadCount: number;
+  hasMore: boolean;
+  nextCursor: string | null;
+}
 
-const liveEvents = [
-  { type: "user", title: "New user registered", description: "Yusuf Khan joined QurApp" },
-  { type: "achievement", title: "Achievement unlocked", description: "Sara completed 100 lessons" },
-  { type: "message", title: "New message", description: "Support ticket #4521 received" },
-  { type: "user", title: "User active", description: "Ahmed resumed learning session" },
-];
+function categoryIcon(category: string) {
+  switch (category) {
+    case "moderation":
+      return ShieldAlert;
+    case "ingestion":
+      return Database;
+    case "billing":
+      return CreditCard;
+    case "donation":
+      return HeartHandshake;
+    default:
+      return AlertTriangle;
+  }
+}
 
-const typeConfig = {
-  user: { icon: UserPlus, color: "text-blue-500", bg: "bg-blue-500/10" },
-  achievement: { icon: Award, color: "text-amber-500", bg: "bg-amber-500/10" },
-  alert: { icon: AlertTriangle, color: "text-red-500", bg: "bg-red-500/10" },
-  message: { icon: MessageSquare, color: "text-green-500", bg: "bg-green-500/10" },
-  content: { icon: BookOpen, color: "text-primary", bg: "bg-primary/10" },
-};
+function severityBadge(severity: string): string {
+  switch (severity) {
+    case "critical":
+      return "bg-destructive/15 text-destructive border-destructive/30";
+    case "warning":
+      return "bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30";
+    default:
+      return "bg-sky-500/15 text-sky-600 dark:text-sky-400 border-sky-500/30";
+  }
+}
 
 export function NotificationsPanel() {
-  const [notifications, setNotifications] = useState<Notification[]>(initialNotifications);
-  const [isExpanded, setIsExpanded] = useState(false);
-  const [soundEnabled, setSoundEnabled] = useState(true);
-  const [showSettings, setShowSettings] = useState(false);
+  const { language } = useLanguage();
+  const queryClient = useQueryClient();
+  const [categoryFilter, setCategoryFilter] = useState("all");
 
-  const unreadCount = notifications.filter(n => !n.read).length;
+  const alertsQuery = useQuery({
+    queryKey: ["admin", "operational-alerts", categoryFilter],
+    queryFn: ({ signal }) =>
+      adminGet<OperationalAlertsResponse>(
+        "/api/v1/notifications/admin/alerts",
+        {
+          category: categoryFilter !== "all" ? categoryFilter : undefined,
+          limit: 20,
+        },
+        signal,
+      ),
+    refetchInterval: 30_000,
+    retry: 1,
+  });
 
-  // Simulate live notifications
-  useEffect(() => {
-    const interval = setInterval(() => {
-      if (Math.random() > 0.7) {
-        const randomEvent = liveEvents[Math.floor(Math.random() * liveEvents.length)];
-        const newNotification: Notification = {
-          id: Date.now().toString(),
-          type: randomEvent.type as Notification["type"],
-          title: randomEvent.title,
-          description: randomEvent.description,
-          time: "Just now",
-          read: false,
-        };
-        setNotifications(prev => [newNotification, ...prev.slice(0, 9)]);
-      }
-    }, 8000);
+  const ackMutation = useMutation({
+    mutationFn: (id: string) =>
+      adminPatch(
+        `/api/v1/notifications/admin/alerts/${encodeURIComponent(id)}/ack`,
+      ),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({
+        queryKey: ["admin", "operational-alerts"],
+      });
+    },
+    onError: (err) => {
+      toast.error(
+        err instanceof Error ? err.message : "Failed to acknowledge alert.",
+      );
+    },
+  });
 
-    return () => clearInterval(interval);
-  }, []);
+  const ackAllMutation = useMutation({
+    mutationFn: () => adminPatch("/api/v1/notifications/admin/alerts/ack-all"),
+    onSuccess: () => {
+      toast.success("All operational alerts acknowledged.");
+      void queryClient.invalidateQueries({
+        queryKey: ["admin", "operational-alerts"],
+      });
+    },
+    onError: (err) => {
+      toast.error(
+        err instanceof Error
+          ? err.message
+          : "Failed to acknowledge all alerts.",
+      );
+    },
+  });
 
-  const markAsRead = (id: string) => {
-    setNotifications(prev =>
-      prev.map(n => (n.id === id ? { ...n, read: true } : n))
-    );
-  };
-
-  const markAllAsRead = () => {
-    setNotifications(prev => prev.map(n => ({ ...n, read: true })));
-  };
-
-  const removeNotification = (id: string) => {
-    setNotifications(prev => prev.filter(n => n.id !== id));
-  };
+  const items = alertsQuery.data?.items ?? [];
+  const unreadCount = alertsQuery.data?.unreadCount ?? 0;
 
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 20 }}
-      animate={{ opacity: 1, y: 0 }}
-      className="bg-card rounded-2xl border border-border/50 overflow-hidden"
-    >
-      {/* Header */}
-      <div className="p-4 border-b border-border/50">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="relative">
-              <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center">
-                <Bell className="h-5 w-5 text-primary" />
-              </div>
+    <Card className="h-full flex flex-col">
+      <CardHeader className="pb-3">
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0">
+            <CardTitle className="text-base flex items-center gap-2">
+              <Bell className="h-4 w-4 text-primary shrink-0" aria-hidden="true" />
+              <span className="truncate">Operational Alerts</span>
               {unreadCount > 0 && (
-                <motion.span
-                  initial={{ scale: 0 }}
-                  animate={{ scale: 1 }}
-                  className="absolute -top-1 -right-1 w-5 h-5 bg-red-500 text-white text-xs font-bold rounded-full flex items-center justify-center"
-                >
-                  {unreadCount}
-                </motion.span>
+                <Badge variant="destructive" className="tabular-nums text-[11px]">
+                  {formatLocaleNumber(unreadCount, language)}
+                </Badge>
               )}
-            </div>
-            <div>
-              <h3 className="font-semibold text-foreground">Notifications</h3>
-              <p className="text-xs text-muted-foreground">Real-time updates</p>
-            </div>
+            </CardTitle>
+            <CardDescription className="text-xs mt-1">
+              Live feed from{" "}
+              <span className="font-mono" dir="ltr">
+                notification-service
+              </span>
+            </CardDescription>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1 shrink-0">
             <Button
               variant="ghost"
               size="icon"
               className="h-8 w-8"
-              onClick={() => setSoundEnabled(!soundEnabled)}
+              aria-label="Refresh operational alerts"
+              onClick={() => void alertsQuery.refetch()}
+              disabled={alertsQuery.isFetching}
             >
-              {soundEnabled ? (
-                <Volume2 className="h-4 w-4 text-muted-foreground" />
-              ) : (
-                <VolumeX className="h-4 w-4 text-muted-foreground" />
-              )}
+              <RefreshCw
+                className={`h-3.5 w-3.5 ${alertsQuery.isFetching ? "animate-spin" : ""}`}
+                aria-hidden="true"
+              />
             </Button>
-            <Button
-              variant="ghost"
-              size="icon"
-              className="h-8 w-8"
-              onClick={() => setShowSettings(!showSettings)}
-            >
-              <Settings className="h-4 w-4 text-muted-foreground" />
-            </Button>
+            {unreadCount > 0 && (
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-8 text-xs"
+                disabled={ackAllMutation.isPending}
+                onClick={() => ackAllMutation.mutate()}
+              >
+                <CheckCheck className="h-3.5 w-3.5 me-1" aria-hidden="true" />
+                Ack All
+              </Button>
+            )}
           </div>
         </div>
 
-        {/* Settings Panel */}
-        <AnimatePresence>
-          {showSettings && (
-            <motion.div
-              initial={{ height: 0, opacity: 0 }}
-              animate={{ height: "auto", opacity: 1 }}
-              exit={{ height: 0, opacity: 0 }}
-              className="overflow-hidden"
+        <div className="flex flex-wrap gap-1 pt-2">
+          {["all", "moderation", "ingestion", "billing", "system"].map((cat) => (
+            <Button
+              key={cat}
+              variant={categoryFilter === cat ? "default" : "outline"}
+              size="sm"
+              className="h-6 px-2 text-[11px] capitalize"
+              onClick={() => setCategoryFilter(cat)}
             >
-              <div className="pt-4 space-y-3">
-                <div className="flex items-center justify-between">
-                  <span className="text-sm text-muted-foreground">Sound alerts</span>
-                  <Switch checked={soundEnabled} onCheckedChange={setSoundEnabled} />
-                </div>
-                <Button variant="outline" size="sm" className="w-full" onClick={markAllAsRead}>
-                  <Check className="h-4 w-4 mr-2" /> Mark all as read
-                </Button>
-              </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
-      </div>
+              {cat}
+            </Button>
+          ))}
+        </div>
+      </CardHeader>
 
-      {/* Notifications List */}
-      <ScrollArea className="h-[320px]">
-        <div className="p-2">
-          <AnimatePresence>
-            {notifications.map((notification, index) => {
-              const config = typeConfig[notification.type];
-              const Icon = config.icon;
-              
-              return (
-                <motion.div
-                  key={notification.id}
-                  initial={{ opacity: 0, x: -20 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  exit={{ opacity: 0, x: 20, height: 0 }}
-                  transition={{ duration: 0.2, delay: index * 0.03 }}
-                  className={`group relative p-3 rounded-xl mb-2 cursor-pointer transition-all ${
-                    notification.read 
-                      ? "hover:bg-muted/30" 
-                      : "bg-muted/50 hover:bg-muted/70"
-                  }`}
-                  onClick={() => markAsRead(notification.id)}
-                >
-                  <div className="flex gap-3">
-                    <div className={`w-10 h-10 rounded-xl ${config.bg} flex items-center justify-center flex-shrink-0`}>
-                      <Icon className={`h-5 w-5 ${config.color}`} />
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-start justify-between gap-2">
-                        <p className={`text-sm font-medium truncate ${notification.read ? "text-muted-foreground" : "text-foreground"}`}>
-                          {notification.title}
-                        </p>
-                        {notification.urgent && (
-                          <Badge variant="destructive" className="text-[10px] px-1.5 py-0">
-                            Urgent
-                          </Badge>
-                        )}
+      <CardContent className="flex-1 pt-0">
+        {alertsQuery.isError ? (
+          <div className="rounded-lg border border-border bg-muted/30 p-4 text-xs text-muted-foreground">
+            Operational alert stream is currently unavailable. Click refresh to
+            retry.
+          </div>
+        ) : items.length === 0 ? (
+          <div className="rounded-lg border border-dashed border-border p-6 text-center text-xs text-muted-foreground">
+            No operational alerts in this stream.
+          </div>
+        ) : (
+          <ScrollArea className="h-[280px] pe-2">
+            <div className="space-y-2">
+              {items.map((alert) => {
+                const Icon = categoryIcon(alert.category);
+                return (
+                  <div
+                    key={alert.id}
+                    className={`rounded-lg border p-3 text-xs transition-colors ${
+                      alert.acknowledged
+                        ? "border-border bg-background opacity-75"
+                        : "border-primary/25 bg-primary/5"
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-start gap-2 min-w-0">
+                        <Icon
+                          className="h-4 w-4 text-muted-foreground mt-0.5 shrink-0"
+                          aria-hidden="true"
+                        />
+                        <div className="min-w-0 space-y-0.5">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="font-semibold text-foreground leading-snug">
+                              {alert.title}
+                            </span>
+                            <Badge className={severityBadge(alert.severity)}>
+                              {alert.severity}
+                            </Badge>
+                          </div>
+                          <p className="text-muted-foreground leading-relaxed break-words">
+                            {alert.message}
+                          </p>
+                          <div className="text-[11px] text-muted-foreground pt-0.5">
+                            {alert.sourceService ? `${alert.sourceService} · ` : ""}
+                            {formatRelativeTime(alert.createdAt, language)}
+                          </div>
+                        </div>
                       </div>
-                      <p className="text-xs text-muted-foreground truncate mt-0.5">
-                        {notification.description}
-                      </p>
-                      <p className="text-[10px] text-muted-foreground/70 mt-1">
-                        {notification.time}
-                      </p>
+                      {!alert.acknowledged && (
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-7 w-7 shrink-0"
+                          aria-label={`Acknowledge ${alert.title}`}
+                          disabled={ackMutation.isPending}
+                          onClick={() => ackMutation.mutate(alert.id)}
+                        >
+                          <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                        </Button>
+                      )}
                     </div>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="h-6 w-6 opacity-0 group-hover:opacity-100 transition-opacity absolute top-2 right-2"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        removeNotification(notification.id);
-                      }}
-                    >
-                      <X className="h-3 w-3" />
-                    </Button>
                   </div>
-                  {!notification.read && (
-                    <motion.div
-                      layoutId={`unread-${notification.id}`}
-                      className="absolute left-1.5 top-1/2 -translate-y-1/2 w-1.5 h-1.5 bg-primary rounded-full"
-                    />
-                  )}
-                </motion.div>
-              );
-            })}
-          </AnimatePresence>
-        </div>
-      </ScrollArea>
-
-      {/* Footer */}
-      <div className="p-3 border-t border-border/50">
-        <Button 
-          variant="ghost" 
-          className="w-full text-sm text-muted-foreground hover:text-foreground"
-          onClick={() => setIsExpanded(!isExpanded)}
-        >
-          View all notifications
-        </Button>
-      </div>
-    </motion.div>
+                );
+              })}
+            </div>
+          </ScrollArea>
+        )}
+      </CardContent>
+    </Card>
   );
 }

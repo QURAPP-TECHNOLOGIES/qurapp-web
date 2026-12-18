@@ -31,6 +31,7 @@ import {
   DialogTrigger,
   DialogFooter,
 } from "@/components/ui/dialog";
+import { apiGatewayUrl } from "@/lib/api";
 
 type Feedback = {
   id: string;
@@ -55,7 +56,6 @@ export function HisnulMuslimFeedback() {
   const [isDeletingId, setIsDeletingId] = useState<string | null>(null);
 
   const { toast } = useToast();
-  const apiGatewayUrl = import.meta.env.VITE_API_URL || "http://localhost:8080";
 
   const loadFeedbacks = useCallback(async () => {
     setIsLoading(true);
@@ -69,17 +69,17 @@ export function HisnulMuslimFeedback() {
       } else {
         throw new Error("Failed to retrieve feedbacks from server");
       }
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error(error);
       toast({
         title: "Error Loading Feedback",
-        description: error?.message || String(error),
+        description: error instanceof Error ? error.message : String(error),
         variant: "destructive",
       });
     } finally {
       setIsLoading(false);
     }
-  }, [apiGatewayUrl, toast]);
+  }, [toast]);
 
   useEffect(() => {
     loadFeedbacks();
@@ -102,10 +102,10 @@ export function HisnulMuslimFeedback() {
       } else {
         throw new Error("Failed to delete feedback");
       }
-    } catch (error: any) {
+    } catch (error: unknown) {
       toast({
         title: "Delete Failed",
-        description: error?.message || String(error),
+        description: error instanceof Error ? error.message : String(error),
         variant: "destructive",
       });
     } finally {
@@ -140,7 +140,7 @@ export function HisnulMuslimFeedback() {
   };
 
   const getPlatformIcon = (platform: string) => {
-    return <Smartphone className="h-3.5 w-3.5 text-muted-foreground mr-1" />;
+    return <Smartphone className="h-3.5 w-3.5 text-muted-foreground me-1" />;
   };
 
   // Filter feedbacks
@@ -172,12 +172,12 @@ export function HisnulMuslimFeedback() {
         {/* Controls */}
         <div className="flex flex-col md:flex-row gap-4 mb-6">
           <div className="relative flex-1">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+            <Search className="absolute start-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
             <Input
               placeholder="Search by email, message contents, or stack trace logs..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="pl-10 bg-muted/30 border-border/50 focus:border-primary"
+              className="ps-10 bg-muted/30 border-border/50 focus:border-primary"
             />
           </div>
           
@@ -215,6 +215,7 @@ export function HisnulMuslimFeedback() {
             <div className="flex items-center gap-2 bg-muted/30 border border-border/50 rounded-xl px-3 py-1.5">
               <ShieldCheck className="h-4 w-4 text-muted-foreground" />
               <select
+                aria-label="Filter by application"
                 value={appNameFilter}
                 onChange={(e) => setAppNameFilter(e.target.value)}
                 className="bg-transparent border-none text-sm focus:outline-none text-foreground font-medium cursor-pointer"
@@ -225,7 +226,13 @@ export function HisnulMuslimFeedback() {
               </select>
             </div>
 
-            <Button variant="outline" size="icon" onClick={loadFeedbacks} disabled={isLoading}>
+            <Button
+              variant="outline"
+              size="icon"
+              aria-label="Refresh user feedbacks"
+              onClick={loadFeedbacks}
+              disabled={isLoading}
+            >
               <Terminal className={`h-4 w-4 ${isLoading ? "animate-spin" : ""}`} />
             </Button>
           </div>
@@ -257,7 +264,7 @@ export function HisnulMuslimFeedback() {
                   <TableHead>Message Preview</TableHead>
                   <TableHead className="w-[150px]">App / Environment</TableHead>
                   <TableHead className="w-[140px]">Date Submitted</TableHead>
-                  <TableHead className="w-[100px] text-right">Actions</TableHead>
+                  <TableHead className="w-[100px] text-end">Actions</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -280,7 +287,7 @@ export function HisnulMuslimFeedback() {
                         <DialogTrigger asChild>
                           <button 
                             onClick={() => setSelectedFeedback(item)}
-                            className="text-left hover:text-primary transition font-normal focus:outline-none w-full"
+                            className="text-start hover:text-primary transition font-normal focus:outline-none w-full"
                           >
                             <p className="line-clamp-2 text-sm text-foreground/80">{item.message}</p>
                             {item.systemLogs && (
@@ -302,7 +309,7 @@ export function HisnulMuslimFeedback() {
                                 <DialogTitle className="text-lg">Feedback Details</DialogTitle>
                                 <DialogDescription className="flex items-center gap-4 text-xs font-mono text-muted-foreground mt-1">
                                   <span className="flex items-center">
-                                    <Smartphone className="h-3.5 w-3.5 mr-1" />
+                                    <Smartphone className="h-3.5 w-3.5 me-1" />
                                     Platform: {selectedFeedback.devicePlatform}
                                   </span>
                                   <span>Version: v{selectedFeedback.appVersion}</span>
@@ -354,7 +361,7 @@ export function HisnulMuslimFeedback() {
                                     <Loader2 className="h-4 w-4 animate-spin" />
                                   ) : (
                                     <>
-                                      <Trash2 className="h-4 w-4 mr-1.5" />
+                                      <Trash2 className="h-4 w-4 me-1.5" />
                                       Delete Report
                                     </>
                                   )}
@@ -379,10 +386,11 @@ export function HisnulMuslimFeedback() {
                     <TableCell className="align-middle text-muted-foreground text-xs font-mono">
                       {new Date(item.createdAt).toLocaleDateString()} at {new Date(item.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                     </TableCell>
-                    <TableCell className="align-middle text-right">
+                    <TableCell className="align-middle text-end">
                       <Button
                         variant="ghost"
                         size="icon"
+                        aria-label="Delete user feedback"
                         className="text-muted-foreground hover:text-red-500 hover:bg-red-500/10 h-8 w-8"
                         onClick={() => handleDeleteFeedback(item.id)}
                         disabled={isDeletingId === item.id}

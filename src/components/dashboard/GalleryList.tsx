@@ -28,6 +28,19 @@ import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 import { Badge } from "@/components/ui/badge";
 import { apiGatewayUrl, fetchWithAuth } from "@/lib/api";
+import { getErrorMessage } from "@/lib/errors";
+
+interface GalleryApiItem {
+  id: string;
+  filename: string;
+  meta?: {
+    gallery_category?: string;
+    title?: string;
+  };
+  links?: {
+    cdnUrl?: string;
+  };
+}
 
 type GalleryImage = {
   id: string;
@@ -90,7 +103,7 @@ export function GalleryList({ isGallery = true }: { isGallery?: boolean }) {
       const count = typeof data.total === 'number' ? data.total : results.length;
 
       // Map API response to our local model
-      const mappedImages = results.map((item: any) => ({
+      const mappedImages = (results as GalleryApiItem[]).map((item) => ({
         id: item.id,
         filename: item.filename,
         category: item.meta?.gallery_category || 'General',
@@ -101,11 +114,11 @@ export function GalleryList({ isGallery = true }: { isGallery?: boolean }) {
 
       setImages(mappedImages);
       setTotal(count);
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error(error);
       toast({
         title: "Error fetching photos",
-        description: error.message,
+        description: getErrorMessage(error),
         variant: "destructive",
       });
     } finally {
@@ -139,11 +152,11 @@ export function GalleryList({ isGallery = true }: { isGallery?: boolean }) {
       } else {
         fetchImages(); // Refresh current page to fill empty slot
       }
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error(error);
       toast({
         title: "Delete Error",
-        description: error.message,
+        description: getErrorMessage(error),
         variant: "destructive",
       });
     } finally {
@@ -169,7 +182,7 @@ export function GalleryList({ isGallery = true }: { isGallery?: boolean }) {
         <div className="flex items-center gap-3">
           <Select value={category} onValueChange={setCategory}>
             <SelectTrigger className="w-[180px] bg-card/50 border-border/50">
-              <Filter className="w-4 h-4 mr-2 opacity-50" />
+              <Filter className="w-4 h-4 me-2 opacity-50" />
               <SelectValue placeholder="Category" />
             </SelectTrigger>
             <SelectContent>
@@ -180,7 +193,13 @@ export function GalleryList({ isGallery = true }: { isGallery?: boolean }) {
               ))}
             </SelectContent>
           </Select>
-          <Button variant="outline" size="icon" onClick={() => fetchImages()} disabled={isLoading}>
+          <Button
+            variant="outline"
+            size="icon"
+            aria-label="Refresh gallery assets"
+            onClick={() => fetchImages()}
+            disabled={isLoading}
+          >
             <RefreshCw className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} />
           </Button>
         </div>
@@ -231,12 +250,13 @@ export function GalleryList({ isGallery = true }: { isGallery?: boolean }) {
                       )}
                     </Button>
                   </div>
-                  <div className="absolute top-2 right-2">
+                  <div className="absolute top-2 end-2">
                     <AlertDialog>
                       <AlertDialogTrigger asChild>
                         <Button
                           variant="destructive"
                           size="icon"
+                          aria-label={`Delete ${image.title}`}
                           className="h-8 w-8 rounded-full opacity-0 group-hover:opacity-100 transition-opacity shadow-lg"
                           disabled={isDeleting === image.id}
                         >
@@ -266,7 +286,7 @@ export function GalleryList({ isGallery = true }: { isGallery?: boolean }) {
                       </AlertDialogContent>
                     </AlertDialog>
                   </div>
-                  <div className="absolute bottom-2 left-2">
+                  <div className="absolute bottom-2 start-2">
                     <Badge className="bg-black/60 text-white border-none backdrop-blur-sm text-[10px] py-0 px-2 h-5">
                       {image.category}
                     </Badge>
@@ -298,7 +318,7 @@ export function GalleryList({ isGallery = true }: { isGallery?: boolean }) {
               
               <div className="flex items-center gap-1 mx-4">
                 <span className="text-sm font-medium">Page {page} of {totalPages}</span>
-                <span className="text-xs text-muted-foreground ml-2">({total} total photos)</span>
+                <span className="text-xs text-muted-foreground ms-2">({total} total photos)</span>
               </div>
 
               <Button

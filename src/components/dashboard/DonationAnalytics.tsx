@@ -1,4 +1,5 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect } from "react";
+import { useQuery } from "@tanstack/react-query";
 import {
   TrendingUp,
   Users,
@@ -12,7 +13,12 @@ import {
   Heart
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
-import { fetchWithAuth } from "@/lib/api";
+import { adminGet, adminQueryKeys } from "@/lib/adminApi";
+import { useDashboardFilters, type DashboardDateRange } from "@/context/DashboardFilterContext";
+import { useLanguage } from "@/i18n/LanguageContext";
+import { formatLocaleDate, formatLocaleNumber } from "@/lib/localeFormat";
+import { AccessibleChartCard } from "@/components/dashboard/shell/AccessibleChartCard";
+import { PageSkeleton } from "@/components/dashboard/shell/DashboardSkeleton";
 import {
   AreaChart,
   Area,
@@ -63,48 +69,47 @@ type AnalyticsData = {
   chart: Record<string, number>;
 };
 
+const RANGE_TO_PERIOD: Record<DashboardDateRange, string> = {
+  "24h": "today",
+  "7d": "7",
+  "30d": "30",
+  "90d": "90",
+  "1y": "year",
+};
+
 export default function DonationAnalytics() {
-  const [period, setPeriod] = useState<string>("30");
+  const { filters } = useDashboardFilters();
+  const { language } = useLanguage();
+  const [period, setPeriod] = useState<string>(() => RANGE_TO_PERIOD[filters.range] ?? "30");
   const [region, setRegion] = useState<string>("all");
-  const [loading, setLoading] = useState<boolean>(true);
-  const [error, setError] = useState<string | null>(null);
-  const [data, setData] = useState<AnalyticsData | null>(null);
-
-  const apiGatewayUrl = import.meta.env.VITE_API_URL || "http://localhost:8080";
-
-  const fetchAnalytics = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await fetchWithAuth(
-        `${apiGatewayUrl}/api/v1/donations/analytics?period=${period}&region=${region}`
-      );
-      if (res.ok) {
-        const result = await res.json();
-        setData(result);
-      } else {
-        const err = await res.json().catch(() => ({}));
-        setError(err.message || "Failed to load dashboard data.");
-      }
-    } catch (e: any) {
-      console.error("Failed to load donation analytics:", e);
-      setError("An error occurred while connecting to the analytics server.");
-    } finally {
-      setLoading(false);
-    }
-  }, [apiGatewayUrl, period, region]);
 
   useEffect(() => {
-    fetchAnalytics();
-  }, [fetchAnalytics]);
+    const mapped = RANGE_TO_PERIOD[filters.range];
+    if (mapped) {
+      setPeriod(mapped);
+    }
+  }, [filters.range]);
+
+  const analyticsQuery = useQuery({
+    queryKey: adminQueryKeys.donationAnalytics(period, region),
+    queryFn: ({ signal }) =>
+      adminGet<AnalyticsData>(
+        "/api/v1/donations/analytics",
+        { period, region },
+        signal,
+      ),
+  });
+
+  const data = analyticsQuery.data ?? null;
+  const loading = analyticsQuery.isLoading;
+  const error = analyticsQuery.error
+    ? analyticsQuery.error instanceof Error
+      ? analyticsQuery.error.message
+      : "An error occurred while connecting to the analytics server."
+    : null;
 
   if (loading && !data) {
-    return (
-      <div className="flex flex-col items-center justify-center py-20 space-y-4">
-        <Loader2 className="w-10 h-10 text-amber-500 animate-spin" />
-        <p className="text-xs text-muted-foreground">Compiling campaign metadata...</p>
-      </div>
-    );
+    return <PageSkeleton />;
   }
 
   if (error) {
@@ -114,7 +119,7 @@ export default function DonationAnalytics() {
         <p className="text-sm font-semibold text-foreground">Analysis Retrieval Failed</p>
         <p className="text-xs text-muted-foreground text-center">{error}</p>
         <button
-          onClick={fetchAnalytics}
+          onClick={() => void analyticsQuery.refetch()}
           className="mt-2 text-xs font-bold text-amber-500 hover:text-amber-600 transition-colors"
         >
           Try Reloading
@@ -129,8 +134,8 @@ export default function DonationAnalytics() {
 
   // Transform daily raised map into Recharts format
   const chartData = Object.keys(chart).map((date) => ({
-    date: new Date(date).toLocaleDateString(undefined, { month: "short", day: "numeric" }),
-    amount: Math.round(chart[date])
+    date: formatLocaleDate(date, language, { month: "short", day: "numeric" }),
+    amount: Math.round(chart[date]),
   }));
 
   // Transform funnel into Recharts format
@@ -199,7 +204,7 @@ export default function DonationAnalytics() {
           </div>
 
           {loading && (
-            <Loader2 className="w-4 h-4 text-amber-500 animate-spin ml-2" />
+            <Loader2 className="w-4 h-4 text-amber-500 animate-spin ms-2" />
           )}
         </div>
       </div>
@@ -283,50 +288,56 @@ export default function DonationAnalytics() {
       {/* Main Charts Row */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Area Chart: Revenue Trends */}
-        <Card className="lg:col-span-2 border-border/60 bg-card">
-          <CardHeader>
-            <CardTitle className="text-sm font-bold flex items-center gap-2">
-              <TrendingUp className="w-4 h-4 text-amber-500" /> Revenue Growth Over Time
-            </CardTitle>
-            <CardDescription className="text-xs">
-              Daily successful contributions normalized to USD ($1 = ₦1,380)
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <div className="h-72 w-full pt-4">
-              {chartData.length > 0 ? (
-                <ResponsiveContainer width="100%" height="100%">
-                  <AreaChart data={chartData}>
-                    <defs>
-                      <linearGradient id="colorAmount" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="5%" stopColor="#f59e0b" stopOpacity={0.3} />
-                        <stop offset="95%" stopColor="#f59e0b" stopOpacity={0} />
-                      </linearGradient>
-                    </defs>
-                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="rgba(255,255,255,0.05)" />
-                    <XAxis dataKey="date" stroke="#94a3b8" fontSize={10} tickLine={false} />
-                    <YAxis stroke="#94a3b8" fontSize={10} tickLine={false} tickFormatter={(val) => `$${val}`} />
-                    <Tooltip
-                      contentStyle={{
-                        backgroundColor: "#1e293b",
-                        border: "1px solid rgba(255,255,255,0.1)",
-                        borderRadius: "8px",
-                        fontSize: "11px"
-                      }}
-                      labelStyle={{ color: "#94a3b8", fontWeight: "bold" }}
-                      formatter={(value: any) => [`$${value.toLocaleString()}`, "Amount Raised"]}
-                    />
-                    <Area type="monotone" dataKey="amount" stroke="#f59e0b" strokeWidth={2} fillOpacity={1} fill="url(#colorAmount)" />
-                  </AreaChart>
-                </ResponsiveContainer>
-              ) : (
-                <div className="h-full flex items-center justify-center text-xs text-muted-foreground">
-                  No transaction activity logged in the selected period.
-                </div>
-              )}
-            </div>
-          </CardContent>
-        </Card>
+        <AccessibleChartCard
+          title="Revenue Growth Over Time"
+          description="Daily successful contributions normalized to USD ($1 = ₦1,380)"
+          className="lg:col-span-2 border-border/60 bg-card"
+          tableCaption="Daily successful contributions normalized to USD"
+          columns={[
+            { key: "date", label: "Date" },
+            { key: "amount", label: "Amount (USD)", align: "end" },
+          ]}
+          rows={chartData.map((row) => ({
+            date: row.date,
+            amount: `$${formatLocaleNumber(row.amount, language)}`,
+          }))}
+        >
+          <div className="h-72 w-full pt-4">
+            {chartData.length > 0 ? (
+              <ResponsiveContainer width="100%" height="100%">
+                <AreaChart data={chartData}>
+                  <defs>
+                    <linearGradient id="colorAmount" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="5%" stopColor="#f59e0b" stopOpacity={0.3} />
+                      <stop offset="95%" stopColor="#f59e0b" stopOpacity={0} />
+                    </linearGradient>
+                  </defs>
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="rgba(255,255,255,0.05)" />
+                  <XAxis dataKey="date" stroke="#94a3b8" fontSize={10} tickLine={false} />
+                  <YAxis stroke="#94a3b8" fontSize={10} tickLine={false} tickFormatter={(val) => `$${val}`} />
+                  <Tooltip
+                    contentStyle={{
+                      backgroundColor: "#1e293b",
+                      border: "1px solid rgba(255,255,255,0.1)",
+                      borderRadius: "8px",
+                      fontSize: "11px"
+                    }}
+                    labelStyle={{ color: "#94a3b8", fontWeight: "bold" }}
+                    formatter={(value: number | string) => [
+                      `$${formatLocaleNumber(Number(value), language)}`,
+                      "Amount Raised",
+                    ]}
+                  />
+                  <Area type="monotone" dataKey="amount" stroke="#f59e0b" strokeWidth={2} fillOpacity={1} fill="url(#colorAmount)" />
+                </AreaChart>
+              </ResponsiveContainer>
+            ) : (
+              <div className="h-full flex items-center justify-center text-xs text-muted-foreground">
+                No transaction activity logged in the selected period.
+              </div>
+            )}
+          </div>
+        </AccessibleChartCard>
 
         {/* Funnel Drop-off Bar Chart */}
         <Card className="border-border/60 bg-card">
@@ -409,7 +420,7 @@ export default function DonationAnalytics() {
                         </PieChart>
                       </ResponsiveContainer>
                     </div>
-                    <div className="w-1/2 text-left space-y-1.5 pl-2">
+                    <div className="w-1/2 text-start space-y-1.5 ps-2">
                       {railsData.map((entry, index) => (
                         <div key={index} className="flex items-center gap-1.5 text-[10px]">
                           <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: entry.color }} />
@@ -449,7 +460,7 @@ export default function DonationAnalytics() {
                         </PieChart>
                       </ResponsiveContainer>
                     </div>
-                    <div className="w-1/2 text-left space-y-1.5 pl-2">
+                    <div className="w-1/2 text-start space-y-1.5 ps-2">
                       {frequencyData.map((entry, index) => (
                         <div key={index} className="flex items-center gap-1.5 text-[10px]">
                           <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: entry.color }} />
@@ -478,14 +489,14 @@ export default function DonationAnalytics() {
           </CardHeader>
           <CardContent>
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
+              <table className="w-full text-start text-xs">
                 <thead>
                   <tr className="border-b border-border/50 text-muted-foreground uppercase text-[10px] tracking-wider font-semibold">
                     <th className="py-2 font-semibold">Attribution Source</th>
                     <th className="py-2 font-semibold text-center">Sessions</th>
                     <th className="py-2 font-semibold text-center">Donations</th>
                     <th className="py-2 font-semibold text-center">Conversion</th>
-                    <th className="py-2 font-semibold text-right">USD Raised</th>
+                    <th className="py-2 font-semibold text-end">USD Raised</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border/30">
@@ -499,7 +510,7 @@ export default function DonationAnalytics() {
                           <td className="py-2.5 text-center text-muted-foreground">{item.views.toLocaleString()}</td>
                           <td className="py-2.5 text-center text-muted-foreground">{item.donations.toLocaleString()}</td>
                           <td className="py-2.5 text-center font-semibold text-amber-500">{conv.toFixed(1)}%</td>
-                          <td className="py-2.5 text-right font-bold text-foreground">${Math.round(item.raised).toLocaleString()}</td>
+                          <td className="py-2.5 text-end font-bold text-foreground">${Math.round(item.raised).toLocaleString()}</td>
                         </tr>
                       );
                     })

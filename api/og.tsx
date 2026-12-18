@@ -485,7 +485,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     );
 
     let mainBody: React.ReactNode;
-    let footerPills: string[] = [];
+    const footerPills: string[] = [];
     let ctaLabel = 'Open in QurApp';
 
     const resolvedEntity = preview?.entityType || (

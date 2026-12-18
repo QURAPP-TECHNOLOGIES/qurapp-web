@@ -50,11 +50,11 @@ export function QuranAssetsList() {
 
             const data = await res.json();
             setAssets(data.assets || []);
-        } catch (error: any) {
+        } catch (error: unknown) {
             console.error(error);
             toast({
                 title: "Error fetching assets",
-                description: error.message,
+                description: error instanceof Error ? error.message : String(error),
                 variant: "destructive",
             });
         } finally {
@@ -86,11 +86,11 @@ export function QuranAssetsList() {
 
             toast({ title: "Asset Deleted", description: "The asset group has been removed." });
             fetchAssets(); // Refresh list
-        } catch (error: any) {
+        } catch (error: unknown) {
             console.error(error);
             toast({
                 title: "Delete Error",
-                description: error.message,
+                description: error instanceof Error ? error.message : String(error),
                 variant: "destructive",
             });
         } finally {
@@ -125,7 +125,13 @@ export function QuranAssetsList() {
                     <h2 className="text-2xl font-bold tracking-tight">Manage Assets</h2>
                     <p className="text-muted-foreground">View and delete uploaded Quran assets from the server.</p>
                 </div>
-                <Button variant="outline" size="icon" onClick={fetchAssets} disabled={isLoading}>
+                <Button
+                    variant="outline"
+                    size="icon"
+                    aria-label="Refresh uploaded Quran assets"
+                    onClick={fetchAssets}
+                    disabled={isLoading}
+                >
                     <RefreshCw className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} />
                 </Button>
             </div>
@@ -164,12 +170,12 @@ export function QuranAssetsList() {
                                                 </Badge>
                                             </div>
                                             <div className="text-sm text-muted-foreground flex flex-col sm:flex-row sm:gap-4 sm:items-center">
-                                                <span className="font-mono text-xs truncate max-w-[200px] sm:max-w-xs" title={asset.prefix}>
+                                                <span dir="ltr" className="font-mono text-xs truncate max-w-[200px] sm:max-w-xs" title={asset.prefix}>
                                                     {asset.prefix}
                                                 </span>
                                                 {asset.scholar && (
                                                     <span className="flex items-center gap-1">
-                                                        • {asset.type === 'other_audio' ? 'Collection' : 'Scholar'}: <strong className="text-foreground">{asset.scholar}</strong>
+                                                        • {asset.type === 'other_audio' ? 'Collection' : 'Scholar'}: <strong dir="auto" className="text-foreground">{asset.scholar}</strong>
                                                     </span>
                                                 )}
                                                 {asset.resolutions && (
@@ -195,6 +201,7 @@ export function QuranAssetsList() {
                                             <Button
                                                 variant="destructive"
                                                 size="icon"
+                                                aria-label={`Delete ${getLabel(asset)} (${asset.prefix})`}
                                                 className="h-8 w-8 shrink-0"
                                                 disabled={isDeleting === asset.prefix}
                                             >

@@ -1,48 +1,61 @@
+import { Link } from "react-router-dom";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
-import { BookOpen, Star, TrendingUp } from "lucide-react";
+import { BookOpen } from "lucide-react";
+import { useLanguage } from "@/i18n/LanguageContext";
+import { formatCompactNumber, isolateBidi } from "@/lib/localeFormat";
 
-const topContent = [
-  { id: 1, title: "Surah Al-Fatiha", views: 45200, completion: 92, trend: "+12%" },
-  { id: 2, title: "Tajweed Basics", views: 38400, completion: 78, trend: "+8%" },
-  { id: 3, title: "Surah Al-Mulk", views: 32100, completion: 85, trend: "+15%" },
-  { id: 4, title: "Arabic Alphabet", views: 28900, completion: 95, trend: "+5%" },
-  { id: 5, title: "Memorization Tips", views: 24500, completion: 68, trend: "+22%" },
-];
+export interface TopContentItem {
+  id: string;
+  title: string;
+  type: string;
+  views: number;
+  completionPct: number;
+}
 
-export function TopContentTable() {
+export function TopContentTable({
+  items = [],
+}: {
+  items?: TopContentItem[];
+}) {
+  const { t, language } = useLanguage();
+
   return (
-    <Card className="bg-card border-border/50">
-      <CardHeader>
-        <CardTitle className="text-foreground flex items-center gap-2">
-          <Star className="h-5 w-5 text-amber-500" />
-          Top Content
+    <Card className="bg-card border-border/50 h-full">
+      <CardHeader className="flex flex-row items-center justify-between gap-2">
+        <CardTitle className="text-lg font-semibold">
+          {t.dashboard.overview.topContentTitle}
         </CardTitle>
+        <Link
+          to="/dashboard/analytics/content-ai"
+          className="text-xs font-medium text-primary hover:underline shrink-0"
+        >
+          Deep dive
+        </Link>
       </CardHeader>
-      <CardContent>
-        <div className="space-y-4">
-          {topContent.map((content, index) => (
-            <div key={content.id} className="space-y-2">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <span className="text-xs font-bold text-muted-foreground w-5">#{index + 1}</span>
-                  <BookOpen className="h-4 w-4 text-primary" />
-                  <span className="text-sm font-medium text-foreground">{content.title}</span>
+      <CardContent className="space-y-4">
+        {items.length === 0 ? (
+          <p className="text-xs text-muted-foreground py-6 text-center">
+            No top content telemetry ingested yet.
+          </p>
+        ) : (
+          items.map((item) => (
+            <div key={item.id} className="space-y-1.5 min-w-0">
+              <div className="flex items-center justify-between gap-2 text-sm">
+                <div className="flex items-center gap-2 min-w-0">
+                  <BookOpen className="h-4 w-4 text-primary shrink-0" aria-hidden="true" />
+                  <span className="font-medium text-foreground truncate">
+                    {isolateBidi(item.title)}
+                  </span>
                 </div>
-                <div className="flex items-center gap-2">
-                  <TrendingUp className="h-3 w-3 text-emerald-500" />
-                  <span className="text-xs text-emerald-500">{content.trend}</span>
-                </div>
-              </div>
-              <div className="flex items-center gap-3">
-                <Progress value={content.completion} className="flex-1 h-2" />
-                <span className="text-xs text-muted-foreground w-16 text-right">
-                  {content.views.toLocaleString()} views
+                <span className="text-xs text-muted-foreground tabular-nums shrink-0">
+                  {formatCompactNumber(item.views, language)}
                 </span>
               </div>
+              <Progress value={Math.min(100, Math.max(0, item.completionPct))} className="h-1.5" />
             </div>
-          ))}
-        </div>
+          ))
+        )}
       </CardContent>
     </Card>
   );

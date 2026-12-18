@@ -8,10 +8,12 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { useLanguage } from "@/i18n/LanguageContext";
 
 type Theme = "light" | "dark" | "system";
 
 export function ThemeToggle() {
+  const { t } = useLanguage();
   const [theme, setTheme] = useState<Theme>(() => {
     if (typeof window !== "undefined") {
       return (localStorage.getItem("theme") as Theme) || "dark";
@@ -60,7 +62,9 @@ export function ThemeToggle() {
         <Button
           variant="ghost"
           size="icon"
-          className="relative text-muted-foreground hover:text-foreground"
+          aria-label={t.dashboard.shell.themeAria}
+          title={t.dashboard.shell.themeAria}
+          className="relative h-8 w-8 text-muted-foreground hover:text-foreground"
         >
           <motion.div
             key={theme}
@@ -73,26 +77,26 @@ export function ThemeToggle() {
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-36">
-        <DropdownMenuItem 
+        <DropdownMenuItem
           onClick={() => setTheme("light")}
           className={`gap-2 ${theme === "light" ? "bg-muted" : ""}`}
         >
-          <Sun className="h-4 w-4" />
-          Light
+          <Sun className="h-4 w-4" aria-hidden="true" />
+          {t.dashboard.shell.themeLight}
         </DropdownMenuItem>
-        <DropdownMenuItem 
+        <DropdownMenuItem
           onClick={() => setTheme("dark")}
           className={`gap-2 ${theme === "dark" ? "bg-muted" : ""}`}
         >
-          <Moon className="h-4 w-4" />
-          Dark
+          <Moon className="h-4 w-4" aria-hidden="true" />
+          {t.dashboard.shell.themeDark}
         </DropdownMenuItem>
-        <DropdownMenuItem 
+        <DropdownMenuItem
           onClick={() => setTheme("system")}
           className={`gap-2 ${theme === "system" ? "bg-muted" : ""}`}
         >
-          <Monitor className="h-4 w-4" />
-          System
+          <Monitor className="h-4 w-4" aria-hidden="true" />
+          {t.dashboard.shell.themeSystem}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Room, RoomEvent, RemoteTrack, Track } from 'livekit-client';
 import {
@@ -13,6 +14,7 @@ import { Badge } from '@/components/ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useToast } from '@/hooks/use-toast';
 import { apiGatewayUrl, fetchWithAuth } from '@/lib/api';
+import { adminGet, adminPost, adminQueryKeys } from '@/lib/adminApi';
 
 interface RoomStats {
   totalRooms: number;
@@ -53,10 +55,7 @@ interface LiveRoomItem {
 
 export function GlobalRoomsAdmin() {
   const { toast } = useToast();
-  const [stats, setStats] = useState<RoomStats | null>(null);
-  const [rooms, setRooms] = useState<LiveRoomItem[]>([]);
-  const [totalCount, setTotalCount] = useState<number>(0);
-  const [loading, setLoading] = useState<boolean>(true);
+  const queryClient = useQueryClient();
   const [actionLoading, setActionLoading] = useState<string | null>(null);
 
   // Silent LiveKit Auditing State
@@ -74,54 +73,53 @@ export function GlobalRoomsAdmin() {
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [seedCountryInput, setSeedCountryInput] = useState<string>('');
 
-  const loadOverview = async () => {
-    try {
-      const res = await fetchWithAuth(`${apiGatewayUrl}/api/v1/admin/rooms/overview`);
-      if (res.ok) {
-        const data = await res.json();
-        if (data.success) {
-          setStats(data.stats);
-        }
-      }
-    } catch (e: any) {
-      console.warn('Could not load room overview stats:', e.message);
-    }
-  };
+  const overviewQuery = useQuery({
+    queryKey: adminQueryKeys.roomsOverview(),
+    queryFn: ({ signal }) =>
+      adminGet<{ success?: boolean; stats?: RoomStats }>(
+        '/api/v1/admin/rooms/overview',
+        undefined,
+        signal,
+      ),
+  });
 
-  const loadRooms = async () => {
-    setLoading(true);
-    try {
-      const params = new URLSearchParams();
-      if (originFilter !== 'ALL') params.append('originType', originFilter);
-      if (countryFilter !== 'ALL') params.append('countryCode', countryFilter);
-      if (statusFilter !== 'ALL') params.append('status', statusFilter);
-      if (searchQuery.trim()) params.append('q', searchQuery.trim());
-      params.append('limit', '30');
+  const roomFilters = useMemo(
+    () => ({
+      originType: originFilter !== 'ALL' ? originFilter : undefined,
+      countryCode: countryFilter !== 'ALL' ? countryFilter : undefined,
+      status: statusFilter !== 'ALL' ? statusFilter : undefined,
+      q: searchQuery.trim() || undefined,
+      limit: 30,
+    }),
+    [originFilter, countryFilter, statusFilter, searchQuery],
+  );
 
-      const res = await fetchWithAuth(`${apiGatewayUrl}/api/v1/admin/rooms?${params.toString()}`);
-      if (res.ok) {
-        const data = await res.json();
-        setRooms(data.items || []);
-        setTotalCount(data.total || 0);
-      }
-    } catch (e: any) {
-      toast({
-        title: 'Error loading rooms',
-        description: e.message,
-        variant: 'destructive',
-      });
-    } finally {
-      setLoading(false);
-    }
-  };
+  const roomsQuery = useQuery({
+    queryKey: adminQueryKeys.rooms(roomFilters),
+    queryFn: ({ signal }) =>
+      adminGet<{ items?: LiveRoomItem[]; total?: number }>(
+        '/api/v1/admin/rooms',
+        roomFilters,
+        signal,
+      ),
+  });
 
   useEffect(() => {
-    loadOverview();
-  }, []);
+    if (!roomsQuery.error) return;
+    toast({
+      title: 'Error loading rooms',
+      description:
+        roomsQuery.error instanceof Error
+          ? roomsQuery.error.message
+          : 'Failed to load live rooms.',
+      variant: 'destructive',
+    });
+  }, [roomsQuery.error, toast]);
 
-  useEffect(() => {
-    loadRooms();
-  }, [originFilter, countryFilter, statusFilter, searchQuery]);
+  const stats = overviewQuery.data?.stats ?? null;
+  const rooms = roomsQuery.data?.items ?? [];
+  const totalCount = roomsQuery.data?.total ?? 0;
+  const loading = roomsQuery.isLoading;
 
   // Adjust HTML audio element volume
   useEffect(() => {
@@ -143,7 +141,9 @@ export function GlobalRoomsAdmin() {
     if (lkRoom) {
       try {
         await lkRoom.disconnect();
-      } catch (_) {}
+      } catch {
+        // Ignore cleanup disconnect failure
+      }
     }
     setLkRoom(null);
     setActiveAudioRoom(null);
@@ -194,7 +194,9 @@ export function GlobalRoomsAdmin() {
           } else if (parsed.type === 'quran-page-updated') {
             setMushafState(prev => ({ ...(prev || {}), page: parsed.pageNumber }));
           }
-        } catch (_) {}
+        } catch {
+          // Ignore malformed data channel payloads
+        }
       });
 
       client.on(RoomEvent.Disconnected, () => {
@@ -212,10 +214,10 @@ export function GlobalRoomsAdmin() {
         title: 'Silently Joined Room',
         description: `Connected to "${room.title}" as hidden audio auditor.`,
       });
-    } catch (e: any) {
+    } catch (e: unknown) {
       toast({
         title: 'Silent Join Failed',
-        description: e.message,
+        description: e instanceof Error ? e.message : String(e),
         variant: 'destructive',
       });
     } finally {
@@ -223,66 +225,114 @@ export function GlobalRoomsAdmin() {
     }
   };
 
-  const handleSleepAll = async () => {
-    setActionLoading('sleep-all');
-    try {
-      const res = await fetchWithAuth(`${apiGatewayUrl}/api/v1/admin/rooms/sleep-all`, {
-        method: 'POST'
-      });
-      const data = await res.json();
-      if (data.success) {
-        toast({
-          title: 'Idle Streams Put to Sleep',
-          description: `All background WebRTC sessions have been cleanly put to sleep.`,
-        });
-        if (lkRoom) {
-          await handleLeaveSilent();
-        }
-        await loadOverview();
-        await loadRooms();
-      } else {
+  const sleepAllMutation = useMutation({
+    mutationFn: async () => {
+      const data = await adminPost<{ success?: boolean; error?: string }>(
+        '/api/v1/admin/rooms/sleep-all',
+      );
+      if (!data.success) {
         throw new Error(data.error || 'Failed to sleep streams');
       }
-    } catch (e: any) {
+      return data;
+    },
+    onMutate: () => setActionLoading('sleep-all'),
+    onSuccess: async () => {
+      toast({
+        title: 'Idle Streams Put to Sleep',
+        description: 'All background WebRTC sessions have been cleanly put to sleep.',
+      });
+      if (lkRoom) {
+        await handleLeaveSilent();
+      }
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: adminQueryKeys.roomsOverview() }),
+        queryClient.invalidateQueries({ queryKey: ['admin', 'rooms'] }),
+      ]);
+    },
+    onError: (e: unknown) => {
       toast({
         title: 'Failed to Sleep Streams',
-        description: e.message,
+        description: e instanceof Error ? e.message : 'Failed to sleep streams',
         variant: 'destructive',
       });
-    } finally {
-      setActionLoading(null);
-    }
+    },
+    onSettled: () => setActionLoading(null),
+  });
+
+  const handleSleepAll = () => {
+    sleepAllMutation.mutate();
   };
 
-  const handleStreamAction = async (roomId: string, action: 'wake' | 'sleep' | 'pause' | 'resume') => {
-    setActionLoading(`${roomId}-${action}`);
-    try {
-      const res = await fetchWithAuth(`${apiGatewayUrl}/api/v1/admin/rooms/${roomId}/${action}`, {
-        method: 'POST'
-      });
-      const data = await res.json();
-      if (data.success) {
-        toast({
-          title: `Action Successful`,
-          description: `Room stream action '${action}' triggered.`,
-        });
-        await loadOverview();
-        await loadRooms();
-      } else {
+  const streamActionMutation = useMutation({
+    mutationFn: async (vars: {
+      roomId: string;
+      action: 'wake' | 'sleep' | 'pause' | 'resume';
+    }) => {
+      const data = await adminPost<{ success?: boolean; error?: string }>(
+        `/api/v1/admin/rooms/${vars.roomId}/${vars.action}`,
+      );
+      if (!data.success) {
         throw new Error(data.error || 'Failed action');
       }
-    } catch (e: any) {
+      return vars;
+    },
+    onMutate: (vars) => setActionLoading(`${vars.roomId}-${vars.action}`),
+    onSuccess: async (vars) => {
       toast({
-        title: `Action Failed`,
-        description: e.message,
+        title: 'Action Successful',
+        description: `Room stream action '${vars.action}' triggered.`,
+      });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: adminQueryKeys.roomsOverview() }),
+        queryClient.invalidateQueries({ queryKey: ['admin', 'rooms'] }),
+      ]);
+    },
+    onError: (e: unknown) => {
+      toast({
+        title: 'Action Failed',
+        description: e instanceof Error ? e.message : 'Failed action',
         variant: 'destructive',
       });
-    } finally {
-      setActionLoading(null);
-    }
+    },
+    onSettled: () => setActionLoading(null),
+  });
+
+  const handleStreamAction = (
+    roomId: string,
+    action: 'wake' | 'sleep' | 'pause' | 'resume',
+  ) => {
+    streamActionMutation.mutate({ roomId, action });
   };
 
-  const handleProvisionCountry = async () => {
+  const provisionCountryMutation = useMutation({
+    mutationFn: async (countryCode: string) =>
+      adminPost<{ success?: boolean; message?: string }>(
+        '/api/v1/admin/rooms/seed-country',
+        { countryCode },
+      ),
+    onSuccess: async (data) => {
+      if (data.success) {
+        toast({
+          title: 'Provisioning Dispatched',
+          description: data.message,
+        });
+        setSeedCountryInput('');
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: adminQueryKeys.roomsOverview() }),
+          queryClient.invalidateQueries({ queryKey: ['admin', 'rooms'] }),
+        ]);
+      }
+    },
+    onError: (e: unknown) => {
+      toast({
+        title: 'Provisioning failed',
+        description: e instanceof Error ? e.message : 'Provisioning failed',
+        variant: 'destructive',
+      });
+    },
+  });
+
+  const handleProvisionCountry = () => {
     if (!seedCountryInput || seedCountryInput.trim().length !== 2) {
       toast({
         title: 'Invalid ISO Code',
@@ -291,29 +341,7 @@ export function GlobalRoomsAdmin() {
       });
       return;
     }
-
-    try {
-      const res = await fetchWithAuth(`${apiGatewayUrl}/api/v1/admin/rooms/seed-country`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ countryCode: seedCountryInput.trim().toUpperCase() })
-      });
-      const data = await res.json();
-      if (data.success) {
-        toast({
-          title: 'Provisioning Dispatched',
-          description: data.message,
-        });
-        setSeedCountryInput('');
-        loadOverview();
-      }
-    } catch (e: any) {
-      toast({
-        title: 'Provisioning failed',
-        description: e.message,
-        variant: 'destructive',
-      });
-    }
+    provisionCountryMutation.mutate(seedCountryInput.trim().toUpperCase());
   };
 
   return (
@@ -373,7 +401,7 @@ export function GlobalRoomsAdmin() {
           <div className="flex flex-col md:flex-row gap-3 items-stretch md:items-center justify-between">
             {/* Origin Segmentation Selector */}
             <div className="flex items-center gap-2">
-              <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mr-1">Origin:</span>
+              <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground me-1">Origin:</span>
               <Button
                 variant={originFilter === 'COLD_START' ? 'default' : 'outline'}
                 size="sm"
@@ -419,12 +447,12 @@ export function GlobalRoomsAdmin() {
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
             <div className="relative">
-              <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+              <Search className="absolute start-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
               <Input
                 placeholder="Search room title or reciter..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="pl-9 h-9 text-xs"
+                className="ps-9 h-9 text-xs"
               />
             </div>
 
@@ -482,8 +510,18 @@ export function GlobalRoomsAdmin() {
               <Moon className="h-3.5 w-3.5" />
               Sleep All Idle Streams
             </Button>
-            <Button variant="ghost" size="sm" onClick={() => { loadOverview(); loadRooms(); }} className="gap-1.5 h-8">
-              <RefreshCw className="h-3.5 w-3.5" />
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                void overviewQuery.refetch();
+                void roomsQuery.refetch();
+              }}
+              className="gap-1.5 h-8"
+            >
+              <RefreshCw
+                className={`h-3.5 w-3.5 ${overviewQuery.isFetching || roomsQuery.isFetching ? 'animate-spin' : ''}`}
+              />
               Refresh
             </Button>
           </div>
@@ -510,7 +548,7 @@ export function GlobalRoomsAdmin() {
                   <div key={room.id} className="py-4 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
                     <div className="space-y-1">
                       <div className="flex items-center gap-2 flex-wrap">
-                        <span className="font-medium text-sm text-foreground">{room.title}</span>
+                        <span dir="auto" className="font-medium text-sm text-foreground">{room.title}</span>
                         {isColdStart ? (
                           <Badge variant="secondary" className="text-[10px] bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20">
                             🤖 Cold-Start Bot
@@ -551,10 +589,10 @@ export function GlobalRoomsAdmin() {
                         )}
                       </div>
 
-                      <p className="text-xs text-muted-foreground line-clamp-1">{room.subtitle}</p>
+                      <p dir="auto" className="text-xs text-muted-foreground line-clamp-1">{room.subtitle}</p>
 
                       <div className="flex items-center gap-3 text-[11px] text-muted-foreground">
-                        <span>🎙️ {reciter}</span>
+                        <span dir="auto">🎙️ {reciter}</span>
                         <span>•</span>
                         <span>🌍 {country}</span>
                         <span>•</span>
@@ -633,19 +671,19 @@ export function GlobalRoomsAdmin() {
             initial={{ opacity: 0, y: 50 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 50 }}
-            className="fixed bottom-4 left-4 right-4 md:left-72 md:right-8 z-50 bg-card/95 border border-sky-500/40 shadow-2xl backdrop-blur-xl rounded-2xl p-4 flex flex-col md:flex-row items-center justify-between gap-4"
+            className="fixed bottom-4 start-4 end-4 md:start-72 md:end-8 z-50 bg-card/95 border border-sky-500/40 shadow-2xl backdrop-blur-xl rounded-2xl p-4 flex flex-col md:flex-row items-center justify-between gap-4"
           >
             <div className="flex items-center gap-3">
               <div className="relative flex items-center justify-center h-10 w-10 rounded-full bg-sky-500/10 border border-sky-500/30 text-sky-400 shrink-0">
                 <Headphones className="h-5 w-5" />
-                <span className="absolute -top-1 -right-1 flex h-3 w-3">
+                <span className="absolute -top-1 -end-1 flex h-3 w-3">
                   <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
                   <span className="relative inline-flex rounded-full h-3 w-3 bg-emerald-500"></span>
                 </span>
               </div>
               <div className="space-y-0.5">
                 <div className="flex items-center gap-2 flex-wrap">
-                  <span className="font-semibold text-sm text-foreground">{activeAudioRoom.title}</span>
+                  <span dir="auto" className="font-semibold text-sm text-foreground">{activeAudioRoom.title}</span>
                   <Badge variant="outline" className="text-[10px] bg-sky-500/10 text-sky-400 border-sky-500/30">
                     Silent Audit
                   </Badge>
@@ -672,6 +710,7 @@ export function GlobalRoomsAdmin() {
                 <Button
                   variant="ghost"
                   size="icon"
+                  aria-label={isMuted || volume === 0 ? "Unmute room audio" : "Mute room audio"}
                   className="h-6 w-6"
                   onClick={() => setIsMuted(!isMuted)}
                 >
@@ -683,6 +722,7 @@ export function GlobalRoomsAdmin() {
                 </Button>
                 <input
                   type="range"
+                  aria-label="Room audio volume"
                   min="0"
                   max="1"
                   step="0.05"

@@ -15,10 +15,19 @@ import {
 } from "lucide-react";
 import { useSEO } from "@/hooks/useSEO";
 import { useToast } from "@/hooks/use-toast";
+import { getErrorMessage } from "@/lib/errors";
+
+interface PaystackHandler {
+  openIframe: () => void;
+}
+
+interface PaystackPopGlobal {
+  setup: (config: Record<string, unknown>) => PaystackHandler;
+}
 
 declare global {
   interface Window {
-    PaystackPop?: any;
+    PaystackPop?: PaystackPopGlobal;
   }
 }
 
@@ -173,7 +182,7 @@ const Donate = () => {
   const activeAmounts = region === "nigeria" ? ngnAmounts : usdAmounts;
   const currentAmount = customAmount ? parseFloat(customAmount) || 0 : selectedAmount;
 
-  const emitEvent = useCallback(async (eventType: string, extra: any = {}) => {
+  const emitEvent = useCallback(async (eventType: string, extra: Record<string, unknown> = {}) => {
     try {
       let sessionId = sessionStorage.getItem("donations_session_id");
       if (!sessionId) {
@@ -210,7 +219,7 @@ const Donate = () => {
 
   const loadPaystack = () => {
     return new Promise<boolean>((resolve) => {
-      if ((window as any).PaystackPop) {
+      if (window.PaystackPop) {
         resolve(true);
         return;
       }
@@ -219,7 +228,7 @@ const Donate = () => {
       if (existingScript) {
         let attempts = 0;
         const check = () => {
-          if ((window as any).PaystackPop) {
+          if (window.PaystackPop) {
             resolve(true);
           } else if (attempts < 20) {
             attempts++;
@@ -238,7 +247,7 @@ const Donate = () => {
       script.onload = () => {
         let attempts = 0;
         const check = () => {
-          if ((window as any).PaystackPop) {
+          if (window.PaystackPop) {
             resolve(true);
           } else if (attempts < 10) {
             attempts++;
@@ -342,7 +351,10 @@ const Donate = () => {
       let isSuccess = false;
 
       try {
-        const handler = (window as any).PaystackPop.setup({
+        if (!window.PaystackPop) {
+          throw new Error("Paystack inline SDK failed to initialize.");
+        }
+        const handler = window.PaystackPop.setup({
           key: paystackPublicKey,
           email: donorEmail,
           amount: Math.round(currentAmount * 100),
@@ -363,7 +375,7 @@ const Donate = () => {
               }
             ]
           },
-          callback: function (response: any) {
+          callback: function (response: { reference: string }) {
             isSuccess = true;
             handleSavePaystackDonation(response.reference);
           },
@@ -387,12 +399,12 @@ const Donate = () => {
         } else {
           throw new Error("Paystack setup returned an invalid handler instance.");
         }
-      } catch (err: any) {
+      } catch (err: unknown) {
         console.error("Paystack popup setup failed:", err);
         toast({
           variant: "destructive",
           title: "Payment Setup Failed",
-          description: err.message || "Failed to initialize Paystack checkout popup."
+          description: getErrorMessage(err, "Failed to initialize Paystack checkout popup.")
         });
       }
     } else if (paymentMethod === "bank_transfer") {
@@ -499,12 +511,12 @@ const Donate = () => {
       // Open the invoice URL in a new window/tab
       window.open(invoiceUrl, "_blank");
 
-    } catch (e: any) {
+    } catch (e: unknown) {
       console.error("Crypto payment initialization failed:", e);
       toast({
         variant: "destructive",
         title: "Checkout Error",
-        description: e.message || "Failed to start crypto payment session. Please try again."
+        description: getErrorMessage(e, "Failed to start crypto payment session. Please try again.")
       });
     } finally {
       setIsSubmittingCrypto(false);

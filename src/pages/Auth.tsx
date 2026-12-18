@@ -1,29 +1,74 @@
-import { useState, useEffect } from "react";
-import { motion, AnimatePresence } from "framer-motion";
-import { Link, useNavigate } from "react-router-dom";
-import { z } from "zod";
-import { Lock, Phone, ArrowLeft, ArrowRight, Shield, CheckCircle2, RefreshCw, MessageSquare, Smartphone } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { AnimatePresence, motion } from "framer-motion";
+import {
+  ArrowLeft,
+  ArrowRight,
+  CheckCircle2,
+  Copy,
+  Download,
+  KeyRound,
+  Lock,
+  Mail,
+  RefreshCw,
+  ShieldAlert,
+  ShieldCheck,
+} from "lucide-react";
+import { toast } from "sonner";
+import LanguageSwitcher from "@/components/LanguageSwitcher";
+import { QurAppEmblem } from "@/components/QurAppLogo";
+import { ThemeToggle } from "@/components/dashboard/ThemeToggle";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp";
-import { toast } from "sonner";
-import { QurAppLockup } from "@/components/QurAppLogo";
 import { useSEO } from "@/hooks/useSEO";
-import { apiGatewayUrl } from "@/lib/api";
+import { useLanguage } from "@/i18n/LanguageContext";
+import { apiGatewayUrl, TRUSTED_DEVICE_STORAGE_KEY } from "@/lib/api";
+import {
+  downloadBackupCodesFile,
+  generateQrDataUrl,
+  isValidBackupCodeFormat,
+  isValidTotpDigits,
+  normalizeBackupCodeInput,
+  resolveAuthErrorMessage,
+  sanitizeTotpDigits,
+} from "@/lib/auth2faUtils";
+import { formatLocaleNumber, isolateBidi } from "@/lib/localeFormat";
+import { hasAnyDashboardRole, normalizeDashboardRoles } from "@/lib/rbac";
 
-// Validation schemas
-const phoneSchema = z.object({
-  phone: z.string().regex(/^\+?[1-9]\d{9,14}$/, { message: "Please enter a valid E.164 phone number (e.g. +1234567890)" }),
-});
+type AuthStage = "email" | "otp" | "setup_qr" | "setup_backup" | "verify_2fa";
+type VerifyMode = "totp" | "backup";
 
-type AuthStep = "phone" | "otp" | "success";
-type DeliveryChannel = "whatsapp" | "sms";
+interface AuthSessionPayload {
+  token?: {
+    accessToken?: string;
+    refreshToken?: string;
+  };
+  role?: string;
+  roles?: string[];
+  trustedDeviceToken?: string;
+  user?: Record<string, unknown> | null;
+}
+
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 const Auth = () => {
   const navigate = useNavigate();
-  const [step, setStep] = useState<AuthStep>("phone");
-  const [isLoading, setIsLoading] = useState(false);
+  const [searchParams] = useSearchParams();
+  const { language, dir, t } = useLanguage();
+  const a = t.dashboard.auth;
+
+  const reason = searchParams.get("reason");
+  const nextParam = searchParams.get("next");
+  const safeNext =
+    nextParam &&
+    nextParam.startsWith("/dashboard") &&
+    !nextParam.startsWith("//") &&
+    !nextParam.includes("://")
+      ? nextParam
+      : "/dashboard";
 
   useSEO({
     title: "Admin Sign In",
@@ -32,466 +77,1253 @@ const Auth = () => {
     noindex: true,
   });
 
-  // Form states
-  const [phone, setPhone] = useState("");
+  const [stage, setStage] = useState<AuthStage>("email");
+  const [isLoading, setIsLoading] = useState(false);
+  const [statusAnnouncement, setStatusAnnouncement] = useState("");
+  const [formError, setFormError] = useState<string | null>(null);
+
+  // Step 1: Email
+  const [email, setEmail] = useState("");
+  const [emailTouched, setEmailTouched] = useState(false);
+
+  // Step 2: Resend Email OTP
   const [otp, setOtp] = useState("");
-  const [channel, setChannel] = useState<DeliveryChannel>("whatsapp");
-  const [dispatchedChannel, setDispatchedChannel] = useState<string>("whatsapp");
-  const [resendCooldown, setResendCooldown] = useState<number>(0);
+  const [resendCooldown, setResendCooldown] = useState(0);
 
-  // Error states
-  const [errors, setErrors] = useState<{ phone?: string; otp?: string }>({});
+  // Step 3: Challenge state held strictly in memory (never persisted to localStorage)
+  const [mfaChallengeToken, setMfaChallengeToken] = useState<string | null>(null);
+  const [trustDevice, setTrustDevice] = useState(false);
 
-  // Countdown timer for OTP resend cooldown
+  // Step 3A: Inline 2FA Setup
+  const [setupSecret, setSetupSecret] = useState("");
+  const [setupQrDataUrl, setSetupQrDataUrl] = useState("");
+  const [showManualKey, setShowManualKey] = useState(false);
+  const [setupTotpCode, setSetupTotpCode] = useState("");
+  const [backupCodes, setBackupCodes] = useState<string[]>([]);
+  const [backupAcknowledged, setBackupAcknowledged] = useState(false);
+  const [pendingSetupSession, setPendingSetupSession] =
+    useState<AuthSessionPayload | null>(null);
+
+  // Step 3B: Returning 2FA Verification
+  const [verifyMode, setVerifyMode] = useState<VerifyMode>("totp");
+  const [verifyTotpCode, setVerifyTotpCode] = useState("");
+  const [verifyBackupCode, setVerifyBackupCode] = useState("");
+  const [backupCodesRemaining, setBackupCodesRemaining] = useState<number | null>(
+    null,
+  );
+
+  // Focus refs for Modern Web Guidance accessibility
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const emailInputRef = useRef<HTMLInputElement>(null);
+  const otpInputRef = useRef<HTMLInputElement>(null);
+  const setupCodeInputRef = useRef<HTMLInputElement>(null);
+  const verifyCodeInputRef = useRef<HTMLInputElement>(null);
+  const verifyBackupInputRef = useRef<HTMLInputElement>(null);
+
   useEffect(() => {
     if (resendCooldown <= 0) return;
-    const interval = setInterval(() => {
+    const timer = window.setInterval(() => {
       setResendCooldown((prev) => Math.max(0, prev - 1));
     }, 1000);
-    return () => clearInterval(interval);
+    return () => window.clearInterval(timer);
   }, [resendCooldown]);
 
-  const handlePhoneSubmit = async (e?: React.FormEvent) => {
-    if (e) e.preventDefault();
-    setErrors({});
+  useEffect(() => {
+    setFormError(null);
+    const frame = window.requestAnimationFrame(() => {
+      if (stage === "email") {
+        emailInputRef.current?.focus();
+        setStatusAnnouncement(a.emailHeading);
+      } else if (stage === "otp") {
+        otpInputRef.current?.focus();
+        setStatusAnnouncement(a.resendOtpHeading);
+      } else if (stage === "setup_qr") {
+        setupCodeInputRef.current?.focus();
+        setStatusAnnouncement(a.setupHeading);
+      } else if (stage === "setup_backup") {
+        headingRef.current?.focus();
+        setStatusAnnouncement(a.backupStepHeading);
+      } else if (stage === "verify_2fa") {
+        verifyCodeInputRef.current?.focus();
+        setStatusAnnouncement(a.verify2faHeading);
+      }
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [stage, a.emailHeading, a.resendOtpHeading, a.setupHeading, a.backupStepHeading, a.verify2faHeading]);
 
-    const result = phoneSchema.safeParse({ phone: phone.trim() });
-    if (!result.success) {
-      setErrors({ phone: result.error.errors[0].message });
+  const activeStepNumber =
+    stage === "email" ? 1 : stage === "otp" ? 2 : 3;
+
+  const persistSessionAndEnter = (payload: AuthSessionPayload) => {
+    const accessToken = payload.token?.accessToken;
+    const refreshToken = payload.token?.refreshToken;
+    const resolvedRoles = normalizeDashboardRoles(payload.roles ?? payload.role);
+
+    if (!accessToken || !hasAnyDashboardRole(resolvedRoles)) {
+      setFormError(a.adminAccessDeniedError);
       return;
     }
 
+    localStorage.setItem("token", accessToken);
+    if (refreshToken) {
+      localStorage.setItem("refreshToken", refreshToken);
+    }
+    localStorage.setItem("role", resolvedRoles[0]);
+    localStorage.setItem("roles", JSON.stringify(resolvedRoles));
+    if (payload.user) {
+      localStorage.setItem("adminUser", JSON.stringify(payload.user));
+    }
+    if (payload.trustedDeviceToken) {
+      localStorage.setItem(TRUSTED_DEVICE_STORAGE_KEY, payload.trustedDeviceToken);
+    }
+
+    setMfaChallengeToken(null);
+    setPendingSetupSession(null);
+    navigate(safeNext, { replace: true });
+  };
+
+  const resetToEmailStep = () => {
+    setFormError(null);
+    setOtp("");
+    setMfaChallengeToken(null);
+    setSetupSecret("");
+    setSetupQrDataUrl("");
+    setSetupTotpCode("");
+    setBackupCodes([]);
+    setBackupAcknowledged(false);
+    setPendingSetupSession(null);
+    setVerifyTotpCode("");
+    setVerifyBackupCode("");
+    setStage("email");
+  };
+
+  const handleRequestEmailOtp = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    setEmailTouched(true);
+    const cleanEmail = email.trim().toLowerCase();
+    if (!EMAIL_PATTERN.test(cleanEmail)) {
+      setFormError(a.emailInvalidError);
+      emailInputRef.current?.focus();
+      return;
+    }
+
+    setFormError(null);
     setIsLoading(true);
     try {
       const res = await fetch(`${apiGatewayUrl}/api/v1/auth/request-otp`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          phoneNumber: phone.trim(),
-          channel,
-          preferredChannel: channel
+          email: cleanEmail,
+          preferredChannel: "email",
+          preferredLanguage: language,
+          clientContext: "admin_web",
         }),
       });
-
-      const data = await res.json().catch(() => ({}));
-
+      const data = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        message?: string;
+        canResendInSeconds?: number;
+      };
       if (!res.ok) {
-        throw new Error(data.message || data.error || "Failed to send verification code");
+        setFormError(resolveAuthErrorMessage(data.error, data.message, a));
+        emailInputRef.current?.focus();
+        return;
       }
 
-      const activeChannel = data.channel || channel;
-      setDispatchedChannel(activeChannel);
-      setResendCooldown(data.canResendInSeconds || 30);
-      setStep("otp");
-
-      const channelName = activeChannel === "whatsapp" ? "WhatsApp" : "SMS";
-      toast.success(`Verification code sent via ${channelName} to ${phone}`);
-    } catch (error: unknown) {
-      console.error("OTP Request Error:", error);
-      const isError = error instanceof Error;
-      let friendlyMessage = isError ? error.message : "Failed to send verification code";
-      if (isError && (error.message === "Failed to fetch" || error.name === "TypeError")) {
-        friendlyMessage = "Connection error: Could not reach the authentication server. Please check your internet connection.";
-      }
-      setErrors({ phone: friendlyMessage });
-      toast.error(friendlyMessage);
+      setEmail(cleanEmail);
+      setOtp("");
+      setResendCooldown(
+        typeof data.canResendInSeconds === "number" && data.canResendInSeconds > 0
+          ? data.canResendInSeconds
+          : 30,
+      );
+      setStage("otp");
+    } catch {
+      setFormError(a.genericAuthError);
+      emailInputRef.current?.focus();
     } finally {
       setIsLoading(false);
     }
   };
 
-  const handleResendOtp = async (targetChannel?: DeliveryChannel) => {
-    if (resendCooldown > 0 || isLoading) return;
-
-    const channelToUse = targetChannel || (channel as DeliveryChannel);
-    setIsLoading(true);
-    setErrors({});
-
-    try {
-      const res = await fetch(`${apiGatewayUrl}/api/v1/auth/request-otp`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          phoneNumber: phone.trim(),
-          channel: channelToUse,
-          preferredChannel: channelToUse
-        }),
-      });
-
-      const data = await res.json().catch(() => ({}));
-
-      if (!res.ok) {
-        throw new Error(data.message || data.error || "Failed to resend code");
-      }
-
-      const activeChannel = data.channel || channelToUse;
-      setChannel(channelToUse);
-      setDispatchedChannel(activeChannel);
-      setResendCooldown(data.canResendInSeconds || 30);
-
-      const channelName = activeChannel === "whatsapp" ? "WhatsApp" : "SMS";
-      toast.success(`New verification code sent via ${channelName}`);
-    } catch (error: unknown) {
-      console.error("OTP Resend Error:", error);
-      const friendlyMessage = error instanceof Error ? error.message : "Could not resend code. Please try again later.";
-      setErrors({ otp: friendlyMessage });
-      toast.error(friendlyMessage);
-    } finally {
-      setIsLoading(false);
+  const beginInlineTwoFactorSetup = async (challengeJwt: string) => {
+    const res = await fetch(`${apiGatewayUrl}/api/v1/auth/2fa/setup/begin`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${challengeJwt}`,
+      },
+      body: JSON.stringify({}),
+    });
+    const data = (await res.json().catch(() => ({}))) as {
+      ok?: boolean;
+      secret?: string;
+      otpauthUri?: string;
+      error?: string;
+      message?: string;
+    };
+    if (!res.ok || !data.otpauthUri || !data.secret) {
+      throw new Error(resolveAuthErrorMessage(data.error, data.message, a));
     }
+
+    const qrUrl = await generateQrDataUrl(data.otpauthUri);
+    setSetupSecret(data.secret);
+    setSetupQrDataUrl(qrUrl);
+    setSetupTotpCode("");
+    setShowManualKey(false);
+    setTrustDevice(false);
+    setStage("setup_qr");
   };
 
-  const handleOtpVerify = async (e?: React.FormEvent) => {
-    if (e) e.preventDefault();
-
-    if (otp.length !== 6) {
-      setErrors({ otp: "Please enter the complete 6-digit code" });
+  const handleVerifyEmailOtp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanOtp = sanitizeTotpDigits(otp);
+    if (!isValidTotpDigits(cleanOtp)) {
+      setFormError(a.otpInvalidError);
+      otpInputRef.current?.focus();
       return;
     }
 
+    setFormError(null);
     setIsLoading(true);
-    setErrors({});
-
     try {
+      const storedTrustedDevice =
+        localStorage.getItem(TRUSTED_DEVICE_STORAGE_KEY) || undefined;
       const res = await fetch(`${apiGatewayUrl}/api/v1/auth/verify-otp`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          phoneNumber: phone.trim(),
-          otp: otp.trim()
+          email: email.trim().toLowerCase(),
+          otp: cleanOtp,
+          preferredChannel: "email",
+          preferredLanguage: language,
+          clientContext: "admin_web",
+          ...(storedTrustedDevice ? { trustedDeviceToken: storedTrustedDevice } : {}),
         }),
       });
 
-      const data = await res.json().catch(() => ({}));
+      const data = (await res.json().catch(() => ({}))) as AuthSessionPayload & {
+        error?: string;
+        message?: string;
+        mfaRequired?: boolean;
+        mfaStatus?: "setup_required" | "verify_required";
+        mfaChallengeToken?: string;
+        mfaVerified?: boolean;
+        backupCodesRemaining?: number;
+      };
 
       if (!res.ok) {
-        const errorMsg = data.message || data.error || "Invalid verification code";
-        throw new Error(errorMsg);
+        setFormError(resolveAuthErrorMessage(data.error, data.message, a));
+        otpInputRef.current?.focus();
+        return;
       }
 
-      // Check role permissions: must be Administrator to enter console
-      const userRole = data.role || data.user?.role || (Array.isArray(data.roles) ? data.roles[0] : null) || "";
-      const normalizedRole = typeof userRole === "string" ? userRole.trim().toLowerCase() : "";
-      const isAdmin = ["admin", "super_admin", "superadmin", "administrator"].includes(normalizedRole);
-
-      if (!isAdmin) {
-        throw new Error("Access restricted: This portal is exclusively for QurApp administrators. Your account does not have administrative permissions.");
+      if (data.mfaRequired && data.mfaChallengeToken) {
+        setMfaChallengeToken(data.mfaChallengeToken);
+        if (data.mfaStatus === "setup_required") {
+          await beginInlineTwoFactorSetup(data.mfaChallengeToken);
+          return;
+        }
+        setBackupCodesRemaining(
+          typeof data.backupCodesRemaining === "number"
+            ? data.backupCodesRemaining
+            : null,
+        );
+        setVerifyMode("totp");
+        setVerifyTotpCode("");
+        setVerifyBackupCode("");
+        setTrustDevice(false);
+        setStage("verify_2fa");
+        return;
       }
 
-      // Store authenticated credentials
-      const accessToken = data.token?.accessToken || data.token || data.accessToken;
-      const refreshToken = data.token?.refreshToken || data.refreshToken;
-
-      if (accessToken) {
-        localStorage.setItem("token", accessToken);
-      }
-      if (refreshToken) {
-        localStorage.setItem("refreshToken", refreshToken);
-      }
-      localStorage.setItem("role", userRole || "Admin");
-
-      setStep("success");
-      toast.success("Welcome back, Administrator!");
-
-      // Transition smoothly into management dashboard
-      setTimeout(() => {
-        navigate("/dashboard");
-      }, 1200);
-    } catch (error: unknown) {
-      console.error("OTP Verification Error:", error);
-      const isError = error instanceof Error;
-      let friendlyMessage = isError ? error.message : "Verification failed";
-      if (isError && (error.message === "Failed to fetch" || error.name === "TypeError")) {
-        friendlyMessage = "Connection error: Could not reach the authentication server. Please check your network connection.";
-      }
-      setErrors({ otp: friendlyMessage });
-      toast.error(friendlyMessage);
+      persistSessionAndEnter(data);
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : a.genericAuthError);
+      otpInputRef.current?.focus();
     } finally {
       setIsLoading(false);
     }
   };
 
-  const containerVariants = {
-    hidden: { opacity: 0, x: 20 },
-    visible: { opacity: 1, x: 0, transition: { duration: 0.3 } },
-    exit: { opacity: 0, x: -20, transition: { duration: 0.2 } },
+  const handleConfirmTwoFactorSetup = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanCode = sanitizeTotpDigits(setupTotpCode);
+    if (!isValidTotpDigits(cleanCode)) {
+      setFormError(a.setupErrorInvalidCode);
+      setupCodeInputRef.current?.focus();
+      return;
+    }
+    if (!mfaChallengeToken) {
+      resetToEmailStep();
+      return;
+    }
+
+    setFormError(null);
+    setIsLoading(true);
+    try {
+      const res = await fetch(`${apiGatewayUrl}/api/v1/auth/2fa/setup/confirm`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${mfaChallengeToken}`,
+        },
+        body: JSON.stringify({
+          code: cleanCode,
+          trustDevice,
+          preferredLanguage: language,
+        }),
+      });
+      const data = (await res.json().catch(() => ({}))) as AuthSessionPayload & {
+        ok?: boolean;
+        backupCodes?: string[];
+        error?: string;
+        message?: string;
+      };
+
+      if (!res.ok) {
+        setFormError(resolveAuthErrorMessage(data.error, data.message, a));
+        setupCodeInputRef.current?.focus();
+        return;
+      }
+
+      const issuedCodes = Array.isArray(data.backupCodes) ? data.backupCodes : [];
+      if (issuedCodes.length > 0) {
+        setBackupCodes(issuedCodes);
+        setBackupAcknowledged(false);
+        setPendingSetupSession(data);
+        setStage("setup_backup");
+        return;
+      }
+
+      persistSessionAndEnter(data);
+    } catch {
+      setFormError(a.genericAuthError);
+      setupCodeInputRef.current?.focus();
+    } finally {
+      setIsLoading(false);
+    }
   };
 
+  const handleCompleteBackupHandover = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!backupAcknowledged) {
+      setFormError(a.backupAcknowledgeRequired);
+      return;
+    }
+    if (!pendingSetupSession) {
+      resetToEmailStep();
+      return;
+    }
+    persistSessionAndEnter(pendingSetupSession);
+  };
+
+  const handleVerifyTwoFactor = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!mfaChallengeToken) {
+      resetToEmailStep();
+      return;
+    }
+
+    if (verifyMode === "totp") {
+      if (!isValidTotpDigits(verifyTotpCode)) {
+        setFormError(a.setupErrorInvalidCode);
+        verifyCodeInputRef.current?.focus();
+        return;
+      }
+    } else if (!isValidBackupCodeFormat(verifyBackupCode)) {
+      setFormError(a.verifyBackupHint);
+      verifyBackupInputRef.current?.focus();
+      return;
+    }
+
+    setFormError(null);
+    setIsLoading(true);
+    try {
+      const res = await fetch(`${apiGatewayUrl}/api/v1/auth/2fa/verify`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${mfaChallengeToken}`,
+        },
+        body: JSON.stringify({
+          ...(verifyMode === "totp"
+            ? { code: sanitizeTotpDigits(verifyTotpCode) }
+            : { backupCode: verifyBackupCode.trim().toUpperCase() }),
+          trustDevice,
+          preferredLanguage: language,
+        }),
+      });
+      const data = (await res.json().catch(() => ({}))) as AuthSessionPayload & {
+        error?: string;
+        message?: string;
+      };
+      if (!res.ok) {
+        setFormError(resolveAuthErrorMessage(data.error, data.message, a));
+        if (verifyMode === "totp") {
+          verifyCodeInputRef.current?.focus();
+        } else {
+          verifyBackupInputRef.current?.focus();
+        }
+        return;
+      }
+
+      persistSessionAndEnter(data);
+    } catch {
+      setFormError(a.genericAuthError);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const reasonBannerText =
+    reason === "mfa_required"
+      ? a.mfaRequiredBanner
+      : reason === "expired"
+        ? a.sessionExpiredBanner
+        : reason === "idle"
+          ? a.idleLogoutBanner
+          : null;
+
+  const DirectionalArrow = dir === "rtl" ? ArrowLeft : ArrowRight;
+  const BackArrow = dir === "rtl" ? ArrowRight : ArrowLeft;
+
   return (
-    <div className="min-h-screen bg-gradient-to-br from-background via-background to-primary/5 flex items-center justify-center p-4">
-      {/* Background decoration */}
-      <div className="absolute inset-0 overflow-hidden pointer-events-none">
-        <div className="absolute top-1/4 -left-32 w-64 h-64 bg-primary/10 rounded-full blur-3xl" />
-        <div className="absolute bottom-1/4 -right-32 w-64 h-64 bg-gold/10 rounded-full blur-3xl" />
-      </div>
-
-      <div className="w-full max-w-md relative">
-        {/* Logo */}
-        <motion.div
-          initial={{ opacity: 0, y: -20 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="text-center mb-8"
+    <div
+      dir={dir}
+      className="min-h-screen w-full overflow-x-hidden bg-[#F6F2E9] text-[#1F1A14] dark:bg-[#0A1527] dark:text-[#F8FAFC] transition-colors flex flex-col justify-between"
+    >
+      {/* Top Bar: Brand + Language + Theme Toggle */}
+      <header className="w-full max-w-2xl mx-auto px-4 pt-5 pb-2 flex flex-wrap items-center justify-between gap-3">
+        <Link
+          to="/"
+          className="inline-flex items-center gap-2 text-xs font-medium text-[#6B5E4F] hover:text-[#713700] dark:text-[#CBD5E1] dark:hover:text-[#E1B16E] transition-colors"
         >
-          <Link to="/" className="inline-block">
-            <QurAppLockup size="lg" className="justify-center" />
-          </Link>
-        </motion.div>
+          <BackArrow className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+          <span>{a.returnHome}</span>
+        </Link>
 
-        {/* Card */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.1 }}
-          className="card-elevated p-8"
+        <div className="flex items-center gap-2">
+          <LanguageSwitcher compact />
+          <ThemeToggle />
+        </div>
+      </header>
+
+      {/* Main Centered Figma Warm Ivory / Dark Obsidian Gold 2.0 Card */}
+      <main className="w-full max-w-md mx-auto px-4 py-6 flex-1 flex flex-col justify-center">
+        <div
+          role="status"
+          aria-live="polite"
+          className="sr-only"
         >
-          <AnimatePresence mode="wait">
-            {/* Step 1: Phone Number */}
-            {step === "phone" && (
-              <motion.div
-                key="phone"
-                variants={containerVariants}
-                initial="hidden"
-                animate="visible"
-                exit="exit"
-              >
-                <div className="text-center mb-6">
-                  <div className="w-16 h-16 bg-primary/10 rounded-full flex items-center justify-center mx-auto mb-4">
-                    <Shield className="h-8 w-8 text-primary" />
-                  </div>
-                  <h1 className="text-2xl font-bold text-foreground mb-2">Admin Sign In</h1>
-                  <p className="text-muted-foreground text-sm">
-                    Enter your registered administrator phone number to receive a secure one-time verification code.
+          {statusAnnouncement}
+        </div>
+
+        <div className="rounded-2xl border border-[#E6DED1] bg-white shadow-[0_14px_40px_-14px_rgba(31,26,20,0.14)] dark:border-[#2B3F59] dark:bg-[#142235] dark:shadow-[0_18px_46px_-14px_rgba(0,0,0,0.55)] overflow-hidden">
+          {/* Card Header (matches Figma EM-01 Top Emblem + Gold Rule Accent) */}
+          <div className="px-6 pt-6 pb-5 border-b border-[#E6DED1] dark:border-[#2B3F59] bg-gradient-to-b from-[#FAF7F0] to-white dark:from-[#16263B] dark:to-[#142235]">
+            <div className="flex items-center justify-between gap-3 mb-4">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="h-10 w-10 rounded-xl bg-[#EEE7DA] dark:bg-[#1C2C42] border border-[#E6DED1] dark:border-[#2B3F59] flex items-center justify-center shrink-0">
+                  <QurAppEmblem variant="auto" decorative className="h-6 w-6" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-sm font-bold tracking-tight text-[#713700] dark:text-[#E1B16E] leading-snug">
+                    {a.brandTitle}
+                  </p>
+                  <p className="text-[11px] text-[#6B5E4F] dark:text-[#CBD5E1] leading-snug">
+                    {a.brandSubtitle}
                   </p>
                 </div>
+              </div>
+              <span className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-semibold bg-[#EEE7DA] text-[#713700] border border-[#E6DED1] dark:bg-[#1C2C42] dark:text-[#E1B16E] dark:border-[#2B3F59] shrink-0">
+                <Lock className="w-3 h-3" aria-hidden="true" />
+                2FA
+              </span>
+            </div>
 
-                <form onSubmit={handlePhoneSubmit} className="space-y-4">
-                  <div className="space-y-2">
-                    <Label htmlFor="phone">Phone Number</Label>
-                    <div className="relative">
-                      <Phone className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                      <Input
-                        id="phone"
-                        name="tel"
-                        type="tel"
-                        autoComplete="tel"
-                        inputMode="tel"
-                        enterKeyHint="next"
-                        required
-                        placeholder="+1234567890"
-                        value={phone}
-                        onChange={(e) => setPhone(e.target.value)}
-                        className={`pl-10 ${errors.phone ? "border-destructive" : ""}`}
-                      />
-                    </div>
-                    {errors.phone && (
-                      <p className="text-sm text-destructive">{errors.phone}</p>
-                    )}
-                  </div>
+            {/* 3-Step Semantic Navigation Indicator */}
+            <nav aria-label={a.stepNavLabel}>
+              <ol className="grid grid-cols-3 gap-1.5 text-[11px]">
+                {[
+                  { num: 1, label: a.stepEmail },
+                  { num: 2, label: a.stepVerifyOtp },
+                  { num: 3, label: a.stepTwoFactor },
+                ].map((item) => {
+                  const isCurrent = activeStepNumber === item.num;
+                  const isCompleted = activeStepNumber > item.num;
+                  return (
+                    <li
+                      key={item.num}
+                      aria-current={isCurrent ? "step" : undefined}
+                      className={`rounded-lg px-2 py-1.5 text-center font-medium leading-snug transition-colors border ${
+                        isCurrent
+                          ? "bg-[#713700] text-white border-[#713700] dark:bg-[#E1B16E] dark:text-[#0A1527] dark:border-[#E1B16E]"
+                          : isCompleted
+                            ? "bg-[#EEE7DA] text-[#713700] border-[#D8CDBE] dark:bg-[#1C2C42] dark:text-[#E1B16E] dark:border-[#2B3F59]"
+                            : "bg-transparent text-[#6B5E4F] border-[#E6DED1]/80 dark:text-[#94A3B8] dark:border-[#2B3F59]/70"
+                      }`}
+                    >
+                      {item.label}
+                    </li>
+                  );
+                })}
+              </ol>
+            </nav>
+          </div>
 
-                  {/* Channel Selection */}
-                  <div className="space-y-2">
-                    <Label className="text-xs text-muted-foreground">Delivery Channel</Label>
-                    <div className="grid grid-cols-2 gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setChannel("whatsapp")}
-                        className={`flex items-center justify-center gap-2 p-2.5 rounded-lg border text-xs font-medium transition-all ${
-                          channel === "whatsapp"
-                            ? "border-primary bg-primary/10 text-primary shadow-sm"
-                            : "border-border hover:bg-muted text-muted-foreground"
-                        }`}
-                      >
-                        <MessageSquare className="h-3.5 w-3.5 text-emerald-500" />
-                        WhatsApp (Instant)
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setChannel("sms")}
-                        className={`flex items-center justify-center gap-2 p-2.5 rounded-lg border text-xs font-medium transition-all ${
-                          channel === "sms"
-                            ? "border-primary bg-primary/10 text-primary shadow-sm"
-                            : "border-border hover:bg-muted text-muted-foreground"
-                        }`}
-                      >
-                        <Smartphone className="h-3.5 w-3.5 text-primary" />
-                        Direct SMS
-                      </button>
-                    </div>
-                  </div>
-
-                  <Button
-                    type="submit"
-                    className="w-full mt-2"
-                    variant="primary"
-                    size="lg"
-                    disabled={isLoading || !phone.trim()}
-                  >
-                    {isLoading ? (
-                      <span className="flex items-center gap-2">
-                        <span className="h-4 w-4 border-2 border-primary-foreground/30 border-t-primary-foreground rounded-full animate-spin" />
-                        Sending Code...
-                      </span>
-                    ) : (
-                      <span className="flex items-center gap-2">
-                        Send Verification Code
-                        <ArrowRight className="h-4 w-4" />
-                      </span>
-                    )}
-                  </Button>
-                </form>
-
-                <p className="mt-5 text-xs text-center text-muted-foreground">
-                  Secured with real-time cryptographic OTP validation.
-                </p>
-              </motion.div>
+          {/* Card Body */}
+          <div className="p-6">
+            {reasonBannerText && stage === "email" && (
+              <Alert className="mb-4 border-[#9A5B13]/30 bg-[#FDF3E3] text-[#713700] dark:border-[#E1B16E]/40 dark:bg-[#2A2215] dark:text-[#E1B16E]">
+                <ShieldAlert className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <AlertDescription className="text-xs leading-relaxed">
+                  {reasonBannerText}
+                </AlertDescription>
+              </Alert>
             )}
 
-            {/* Step 2: OTP Verification */}
-            {step === "otp" && (
-              <motion.div
-                key="otp"
-                variants={containerVariants}
-                initial="hidden"
-                animate="visible"
-                exit="exit"
-              >
-                <button
-                  type="button"
-                  onClick={() => {
-                    setStep("phone");
-                    setOtp("");
-                    setErrors({});
-                  }}
-                  className="flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground mb-4 transition-colors"
+            <AnimatePresence mode="wait">
+              {stage === "email" && (
+                <motion.form
+                  key="step-email"
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -8 }}
+                  transition={{ duration: 0.18 }}
+                  noValidate
+                  onSubmit={(e) => void handleRequestEmailOtp(e)}
+                  className="space-y-4"
                 >
-                  <ArrowLeft className="h-4 w-4" />
-                  Change Phone Number
-                </button>
-
-                <div className="text-center mb-6">
-                  <div className="w-16 h-16 bg-primary/10 rounded-full flex items-center justify-center mx-auto mb-4">
-                    <Lock className="h-8 w-8 text-primary" />
-                  </div>
-                  <h1 className="text-2xl font-bold text-foreground mb-2">Enter Verification Code</h1>
-                  <p className="text-muted-foreground text-sm">
-                    Enter the 6-digit code dispatched via{" "}
-                    <span className="font-semibold text-foreground">
-                      {dispatchedChannel === "whatsapp" ? "WhatsApp" : "SMS"}
-                    </span>{" "}
-                    to <span className="font-semibold text-foreground">{phone}</span>
-                  </p>
-                </div>
-
-                <form onSubmit={handleOtpVerify} className="space-y-6">
-                  <div className="flex justify-center">
-                    <InputOTP
-                      maxLength={6}
-                      value={otp}
-                      autoFocus
-                      onChange={(value) => {
-                        setOtp(value);
-                        setErrors({});
-                      }}
+                  <div className="space-y-1.5 text-start">
+                    <h1
+                      ref={headingRef}
+                      tabIndex={-1}
+                      className="text-xl font-bold text-[#1F1A14] dark:text-[#F8FAFC] leading-relaxed focus:outline-none"
                     >
-                      <InputOTPGroup>
-                        <InputOTPSlot index={0} />
-                        <InputOTPSlot index={1} />
-                        <InputOTPSlot index={2} />
-                        <InputOTPSlot index={3} />
-                        <InputOTPSlot index={4} />
-                        <InputOTPSlot index={5} />
-                      </InputOTPGroup>
-                    </InputOTP>
+                      {a.emailHeading}
+                    </h1>
+                    <p className="text-sm text-[#6B5E4F] dark:text-[#CBD5E1] leading-relaxed">
+                      {a.emailDesc}
+                    </p>
                   </div>
 
-                  {errors.otp && (
-                    <p className="text-sm text-destructive text-center">{errors.otp}</p>
+                  <div className="space-y-1.5 text-start">
+                    <Label
+                      htmlFor="admin-email"
+                      className="text-xs font-semibold text-[#1F1A14] dark:text-[#E2E8F0] leading-relaxed"
+                    >
+                      {a.emailLabel}
+                    </Label>
+                    <p
+                      id="admin-email-hint"
+                      className="text-xs text-[#6B5E4F] dark:text-[#94A3B8] leading-relaxed"
+                    >
+                      {a.emailHint}
+                    </p>
+                    <div className="relative">
+                      <Mail
+                        className="w-4 h-4 text-[#6B5E4F] dark:text-[#94A3B8] absolute top-1/2 -translate-y-1/2 start-3 pointer-events-none"
+                        aria-hidden="true"
+                      />
+                      <Input
+                        ref={emailInputRef}
+                        id="admin-email"
+                        type="email"
+                        autoComplete="email"
+                        autoCorrect="off"
+                        autoCapitalize="none"
+                        spellCheck={false}
+                        dir="ltr"
+                        placeholder={a.emailPlaceholder}
+                        value={email}
+                        aria-invalid={Boolean(formError)}
+                        aria-describedby={
+                          formError ? "admin-email-hint auth-form-error" : "admin-email-hint"
+                        }
+                        onBlur={() => {
+                          setEmailTouched(true);
+                          const clean = email.trim().toLowerCase();
+                          if (clean && !EMAIL_PATTERN.test(clean)) {
+                            setFormError(a.emailInvalidError);
+                          }
+                        }}
+                        onChange={(e) => {
+                          setEmail(e.target.value);
+                          if (emailTouched && formError) {
+                            setFormError(null);
+                          } else if (formError) {
+                            setFormError(null);
+                          }
+                        }}
+                        className="ps-9 h-11 bg-[#FAF7F0] dark:bg-[#0A1527] border-[#E6DED1] dark:border-[#2B3F59] text-[#1F1A14] dark:text-[#F8FAFC]"
+                      />
+                    </div>
+                  </div>
+
+                  {formError && (
+                    <Alert id="auth-form-error" variant="destructive" role="alert">
+                      <ShieldAlert className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      <AlertDescription className="leading-relaxed">
+                        {formError}
+                      </AlertDescription>
+                    </Alert>
                   )}
 
                   <Button
                     type="submit"
-                    className="w-full"
-                    variant="primary"
-                    size="lg"
-                    disabled={isLoading || otp.length !== 6}
+                    disabled={isLoading}
+                    className="w-full h-11 font-semibold bg-[#713700] hover:bg-[#5A2C00] text-white dark:bg-[#E1B16E] dark:hover:bg-[#D4A25D] dark:text-[#0A1527] gap-2"
                   >
                     {isLoading ? (
-                      <span className="flex items-center gap-2">
-                        <span className="h-4 w-4 border-2 border-primary-foreground/30 border-t-primary-foreground rounded-full animate-spin" />
-                        Verifying Code...
-                      </span>
+                      <>
+                        <RefreshCw className="w-4 h-4 animate-spin" aria-hidden="true" />
+                        <span>{a.sendingCodeButton}</span>
+                      </>
                     ) : (
-                      "Verify & Sign In"
+                      <>
+                        <span>{a.sendCodeButton}</span>
+                        <DirectionalArrow className="w-4 h-4" aria-hidden="true" />
+                      </>
+                    )}
+                  </Button>
+                </motion.form>
+              )}
+
+              {stage === "otp" && (
+                <motion.form
+                  key="step-otp"
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -8 }}
+                  transition={{ duration: 0.18 }}
+                  noValidate
+                  onSubmit={(e) => void handleVerifyEmailOtp(e)}
+                  className="space-y-4"
+                >
+                  <div className="space-y-1.5 text-start">
+                    <h1
+                      ref={headingRef}
+                      tabIndex={-1}
+                      className="text-xl font-bold text-[#1F1A14] dark:text-[#F8FAFC] leading-relaxed focus:outline-none"
+                    >
+                      {a.resendOtpHeading}
+                    </h1>
+                    <p className="text-sm text-[#6B5E4F] dark:text-[#CBD5E1] leading-relaxed">
+                      {a.resendOtpDescPrefix}{" "}
+                      <span className="font-semibold text-[#1F1A14] dark:text-[#F8FAFC]">
+                        {isolateBidi(email, "ltr")}
+                      </span>
+                      .{" "}
+                      <button
+                        type="button"
+                        onClick={resetToEmailStep}
+                        className="text-[#713700] dark:text-[#E1B16E] underline font-medium"
+                      >
+                        {a.changeEmailButton}
+                      </button>
+                    </p>
+                  </div>
+
+                  {/* Recessed Figma OTP Code Box Well */}
+                  <div className="rounded-xl border border-[#E6DED1] dark:border-[#2B3F59] bg-[#EEE7DA] dark:bg-[#1C2C42] p-4 space-y-2 text-start">
+                    <Label
+                      htmlFor="admin-email-otp"
+                      className="text-xs font-semibold text-[#1F1A14] dark:text-[#F8FAFC] leading-relaxed"
+                    >
+                      {a.otpLabel}
+                    </Label>
+                    <p
+                      id="admin-email-otp-hint"
+                      className="text-xs text-[#6B5E4F] dark:text-[#CBD5E1] leading-relaxed"
+                    >
+                      {a.resendOtpHint}
+                    </p>
+                    <Input
+                      ref={otpInputRef}
+                      id="admin-email-otp"
+                      type="text"
+                      inputMode="numeric"
+                      pattern="[0-9]*"
+                      autoComplete="one-time-code"
+                      maxLength={6}
+                      dir="ltr"
+                      placeholder="••••••"
+                      value={otp}
+                      aria-invalid={Boolean(formError)}
+                      aria-describedby={
+                        formError
+                          ? "admin-email-otp-hint auth-form-error"
+                          : "admin-email-otp-hint"
+                      }
+                      onChange={(e) => {
+                        setOtp(sanitizeTotpDigits(e.target.value));
+                        if (formError) setFormError(null);
+                      }}
+                      className="h-12 text-center font-mono text-2xl font-bold tracking-[0.35em] bg-white dark:bg-[#0A1527] border-[#D8CDBE] dark:border-[#2B3F59] text-[#1F1A14] dark:text-[#E1B16E]"
+                    />
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px] text-[#6B5E4F] dark:text-[#CBD5E1]">
+                      <span>
+                        {a.expiryMetaLabel}:{" "}
+                        <strong className="text-[#1F1A14] dark:text-[#F8FAFC]">
+                          {a.expiryFiveMinutes}
+                        </strong>
+                      </span>
+                      <span>
+                        {a.channelMetaLabel}:{" "}
+                        <strong className="text-[#713700] dark:text-[#E1B16E]">
+                          {a.channelResendEmail}
+                        </strong>
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Figma Security Callout Banner */}
+                  <div className="rounded-xl border border-[#9A5B13]/25 bg-[#FDF3E3] dark:border-[#E1B16E]/30 dark:bg-[#2A2215] px-3.5 py-2.5 text-start">
+                    <p className="text-xs font-semibold text-[#9A5B13] dark:text-[#E1B16E] leading-relaxed">
+                      {a.securityCalloutTitle}
+                    </p>
+                    <p className="text-xs text-[#6B5E4F] dark:text-[#E2E8F0] leading-relaxed">
+                      {a.securityCalloutBody}
+                    </p>
+                  </div>
+
+                  {formError && (
+                    <Alert id="auth-form-error" variant="destructive" role="alert">
+                      <ShieldAlert className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      <AlertDescription className="leading-relaxed">
+                        {formError}
+                      </AlertDescription>
+                    </Alert>
+                  )}
+
+                  <Button
+                    type="submit"
+                    disabled={isLoading}
+                    className="w-full h-11 font-semibold bg-[#713700] hover:bg-[#5A2C00] text-white dark:bg-[#E1B16E] dark:hover:bg-[#D4A25D] dark:text-[#0A1527] gap-2"
+                  >
+                    {isLoading ? (
+                      <>
+                        <RefreshCw className="w-4 h-4 animate-spin" aria-hidden="true" />
+                        <span>{a.verifyingOtpButton}</span>
+                      </>
+                    ) : (
+                      <>
+                        <span>{a.otpVerifyButton}</span>
+                        <DirectionalArrow className="w-4 h-4" aria-hidden="true" />
+                      </>
                     )}
                   </Button>
 
-                  {/* Resend actions with real countdown */}
-                  <div className="text-center space-y-2 pt-2 border-t border-border/50">
-                    <p className="text-xs text-muted-foreground">Didn't receive the verification code?</p>
-                    <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
-                      {resendCooldown > 0 ? (
-                        <span className="text-xs text-muted-foreground flex items-center gap-1.5 font-medium">
-                          <RefreshCw className="h-3 w-3 animate-spin text-muted-foreground/60" />
-                          Resend available in {resendCooldown}s
-                        </span>
-                      ) : (
-                        <div className="flex items-center gap-3">
-                          <button
-                            type="button"
-                            onClick={() => handleResendOtp("whatsapp")}
-                            disabled={isLoading}
-                            className="text-xs text-primary font-medium hover:underline flex items-center gap-1"
-                          >
-                            <MessageSquare className="h-3 w-3 text-emerald-500" />
-                            Resend via WhatsApp
-                          </button>
-                          <span className="text-muted-foreground text-xs">•</span>
-                          <button
-                            type="button"
-                            onClick={() => handleResendOtp("sms")}
-                            disabled={isLoading}
-                            className="text-xs text-primary font-medium hover:underline flex items-center gap-1"
-                          >
-                            <Smartphone className="h-3 w-3" />
-                            Send via SMS
-                          </button>
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs">
+                    <button
+                      type="button"
+                      disabled={resendCooldown > 0 || isLoading}
+                      onClick={() => void handleRequestEmailOtp()}
+                      className="inline-flex items-center gap-1.5 font-medium text-[#713700] dark:text-[#E1B16E] disabled:opacity-50"
+                    >
+                      <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
+                      {resendCooldown > 0
+                        ? `${formatLocaleNumber(resendCooldown, language)} ${a.resendCountdownSuffix}`
+                        : a.resendButton}
+                    </button>
+                  </div>
+                </motion.form>
+              )}
+
+              {stage === "setup_qr" && (
+                <motion.form
+                  key="step-setup-qr"
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -8 }}
+                  transition={{ duration: 0.18 }}
+                  noValidate
+                  onSubmit={(e) => void handleConfirmTwoFactorSetup(e)}
+                  className="space-y-4"
+                >
+                  <div className="space-y-1.5 text-start">
+                    <div className="flex items-center gap-2">
+                      <ShieldCheck
+                        className="w-5 h-5 text-[#713700] dark:text-[#E1B16E] shrink-0"
+                        aria-hidden="true"
+                      />
+                      <h1
+                        ref={headingRef}
+                        tabIndex={-1}
+                        className="text-lg font-bold text-[#1F1A14] dark:text-[#F8FAFC] leading-relaxed focus:outline-none"
+                      >
+                        {a.setupHeading}
+                      </h1>
+                    </div>
+                    <p className="text-sm text-[#6B5E4F] dark:text-[#CBD5E1] leading-relaxed">
+                      {a.setupDesc}
+                    </p>
+                  </div>
+
+                  {/* QR Code recessed well */}
+                  <div className="rounded-xl border border-[#E6DED1] dark:border-[#2B3F59] bg-[#EEE7DA] dark:bg-[#1C2C42] p-4 flex flex-col items-center gap-3">
+                    {setupQrDataUrl && (
+                      <img
+                        src={setupQrDataUrl}
+                        alt={a.setupQrAlt}
+                        width={184}
+                        height={184}
+                        className="rounded-xl border border-[#E6DED1] bg-white p-2"
+                      />
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setShowManualKey((prev) => !prev)}
+                      className="text-xs font-medium text-[#713700] dark:text-[#E1B16E] underline"
+                    >
+                      {a.setupManualSecretToggle}
+                    </button>
+                    {showManualKey && (
+                      <div className="w-full space-y-2">
+                        <div
+                          dir="ltr"
+                          className="rounded-lg border border-[#E6DED1] dark:border-[#2B3F59] bg-white dark:bg-[#0A1527] px-3 py-2 font-mono text-xs text-center break-all select-all"
+                        >
+                          {setupSecret}
                         </div>
-                      )}
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          className="w-full gap-1.5 text-xs"
+                          onClick={() => {
+                            void navigator.clipboard
+                              .writeText(setupSecret)
+                              .then(() => toast.success(a.setupSecretCopied))
+                              .catch(() => {});
+                          }}
+                        >
+                          <Copy className="w-3.5 h-3.5" aria-hidden="true" />
+                          {a.setupCopySecret}
+                        </Button>
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="space-y-1.5 text-start">
+                    <Label
+                      htmlFor="admin-setup-totp"
+                      className="text-xs font-semibold text-[#1F1A14] dark:text-[#E2E8F0] leading-relaxed"
+                    >
+                      {a.setupCodeLabel}
+                    </Label>
+                    <p
+                      id="admin-setup-totp-hint"
+                      className="text-xs text-[#6B5E4F] dark:text-[#94A3B8] leading-relaxed"
+                    >
+                      {a.setupCodeHint}
+                    </p>
+                    <Input
+                      ref={setupCodeInputRef}
+                      id="admin-setup-totp"
+                      type="text"
+                      inputMode="numeric"
+                      pattern="[0-9]*"
+                      autoComplete="one-time-code"
+                      maxLength={6}
+                      dir="ltr"
+                      placeholder="123456"
+                      value={setupTotpCode}
+                      aria-invalid={Boolean(formError)}
+                      aria-describedby={
+                        formError
+                          ? "admin-setup-totp-hint auth-form-error"
+                          : "admin-setup-totp-hint"
+                      }
+                      onChange={(e) => {
+                        setSetupTotpCode(sanitizeTotpDigits(e.target.value));
+                        if (formError) setFormError(null);
+                      }}
+                      className="h-11 text-center font-mono text-xl font-bold tracking-[0.3em] bg-[#FAF7F0] dark:bg-[#0A1527] border-[#E6DED1] dark:border-[#2B3F59]"
+                    />
+                  </div>
+
+                  <div className="flex items-start gap-2.5 text-start">
+                    <Checkbox
+                      id="trust-device-setup"
+                      checked={trustDevice}
+                      onCheckedChange={(checked) => setTrustDevice(checked === true)}
+                      className="mt-0.5"
+                    />
+                    <div className="space-y-0.5">
+                      <Label
+                        htmlFor="trust-device-setup"
+                        className="text-xs font-medium leading-relaxed cursor-pointer"
+                      >
+                        {a.trustDeviceCheckbox}
+                      </Label>
+                      <p className="text-[11px] text-[#6B5E4F] dark:text-[#94A3B8] leading-relaxed">
+                        {a.trustDeviceHint}
+                      </p>
                     </div>
                   </div>
-                </form>
-              </motion.div>
-            )}
 
-            {/* Step 3: Success */}
-            {step === "success" && (
-              <motion.div
-                key="success"
-                variants={containerVariants}
-                initial="hidden"
-                animate="visible"
-                exit="exit"
-                className="text-center py-8"
-              >
-                <motion.div
-                  initial={{ scale: 0 }}
-                  animate={{ scale: 1 }}
-                  transition={{ type: "spring", duration: 0.5 }}
-                  className="w-20 h-20 bg-accent/20 rounded-full flex items-center justify-center mx-auto mb-6"
+                  {formError && (
+                    <Alert id="auth-form-error" variant="destructive" role="alert">
+                      <ShieldAlert className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      <AlertDescription className="leading-relaxed">
+                        {formError}
+                      </AlertDescription>
+                    </Alert>
+                  )}
+
+                  <Button
+                    type="submit"
+                    disabled={isLoading}
+                    className="w-full h-11 font-semibold bg-[#713700] hover:bg-[#5A2C00] text-white dark:bg-[#E1B16E] dark:hover:bg-[#D4A25D] dark:text-[#0A1527] gap-2"
+                  >
+                    {isLoading ? (
+                      <>
+                        <RefreshCw className="w-4 h-4 animate-spin" aria-hidden="true" />
+                        <span>{a.setupVerifyingButton}</span>
+                      </>
+                    ) : (
+                      <>
+                        <span>{a.setupVerifyButton}</span>
+                        <DirectionalArrow className="w-4 h-4" aria-hidden="true" />
+                      </>
+                    )}
+                  </Button>
+                </motion.form>
+              )}
+
+              {stage === "setup_backup" && (
+                <motion.form
+                  key="step-setup-backup"
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -8 }}
+                  transition={{ duration: 0.18 }}
+                  noValidate
+                  onSubmit={handleCompleteBackupHandover}
+                  className="space-y-4"
                 >
-                  <CheckCircle2 className="h-10 w-10 text-accent" />
-                </motion.div>
-                <h1 className="text-2xl font-bold text-foreground mb-2">Access Granted</h1>
-                <p className="text-muted-foreground mb-4">Administrator credentials authenticated successfully.</p>
-                <p className="text-sm text-muted-foreground flex items-center justify-center gap-2">
-                  <span className="h-3 w-3 border-2 border-primary border-t-transparent rounded-full animate-spin" />
-                  Redirecting to management dashboard...
-                </p>
-              </motion.div>
-            )}
-          </AnimatePresence>
-        </motion.div>
-      </div>
+                  <div className="space-y-1.5 text-start">
+                    <div className="flex items-center gap-2">
+                      <CheckCircle2
+                        className="w-5 h-5 text-emerald-600 dark:text-emerald-400 shrink-0"
+                        aria-hidden="true"
+                      />
+                      <h1
+                        ref={headingRef}
+                        tabIndex={-1}
+                        className="text-lg font-bold text-[#1F1A14] dark:text-[#F8FAFC] leading-relaxed focus:outline-none"
+                      >
+                        {a.backupStepHeading}
+                      </h1>
+                    </div>
+                    <p className="text-sm text-[#6B5E4F] dark:text-[#CBD5E1] leading-relaxed">
+                      {a.backupStepDesc}
+                    </p>
+                  </div>
+
+                  <div
+                    dir="ltr"
+                    className="grid grid-cols-2 gap-2 rounded-xl border border-[#E6DED1] dark:border-[#2B3F59] bg-[#EEE7DA] dark:bg-[#1C2C42] p-3 font-mono text-sm"
+                  >
+                    {backupCodes.map((code) => (
+                      <div
+                        key={code}
+                        className="rounded-lg border border-[#E6DED1] dark:border-[#2B3F59] bg-white dark:bg-[#0A1527] px-2.5 py-1.5 text-center font-semibold tracking-wider text-[#1F1A14] dark:text-[#E1B16E]"
+                      >
+                        {code}
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="gap-1.5"
+                      onClick={() => {
+                        void navigator.clipboard
+                          .writeText(backupCodes.join("\n"))
+                          .then(() => toast.success(a.backupCopiedToast))
+                          .catch(() => {});
+                      }}
+                    >
+                      <Copy className="w-3.5 h-3.5" aria-hidden="true" />
+                      {a.backupCopyAll}
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="gap-1.5"
+                      onClick={() => downloadBackupCodesFile(backupCodes, email)}
+                    >
+                      <Download className="w-3.5 h-3.5" aria-hidden="true" />
+                      {a.backupDownloadTxt}
+                    </Button>
+                  </div>
+
+                  <div className="flex items-start gap-2.5 text-start">
+                    <Checkbox
+                      id="backup-ack"
+                      checked={backupAcknowledged}
+                      onCheckedChange={(checked) => {
+                        setBackupAcknowledged(checked === true);
+                        if (formError) setFormError(null);
+                      }}
+                      className="mt-0.5"
+                    />
+                    <Label
+                      htmlFor="backup-ack"
+                      className="text-xs font-medium leading-relaxed cursor-pointer"
+                    >
+                      {a.backupAcknowledgeCheckbox}
+                    </Label>
+                  </div>
+
+                  {formError && (
+                    <Alert id="auth-form-error" variant="destructive" role="alert">
+                      <ShieldAlert className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      <AlertDescription className="leading-relaxed">
+                        {formError}
+                      </AlertDescription>
+                    </Alert>
+                  )}
+
+                  <Button
+                    type="submit"
+                    className="w-full h-11 font-semibold bg-[#713700] hover:bg-[#5A2C00] text-white dark:bg-[#E1B16E] dark:hover:bg-[#D4A25D] dark:text-[#0A1527] gap-2"
+                  >
+                    <span>{a.backupContinueButton}</span>
+                    <DirectionalArrow className="w-4 h-4" aria-hidden="true" />
+                  </Button>
+                </motion.form>
+              )}
+
+              {stage === "verify_2fa" && (
+                <motion.form
+                  key="step-verify-2fa"
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -8 }}
+                  transition={{ duration: 0.18 }}
+                  noValidate
+                  onSubmit={(e) => void handleVerifyTwoFactor(e)}
+                  className="space-y-4"
+                >
+                  <div className="space-y-1.5 text-start">
+                    <div className="flex items-center gap-2">
+                      <KeyRound
+                        className="w-5 h-5 text-[#713700] dark:text-[#E1B16E] shrink-0"
+                        aria-hidden="true"
+                      />
+                      <h1
+                        ref={headingRef}
+                        tabIndex={-1}
+                        className="text-lg font-bold text-[#1F1A14] dark:text-[#F8FAFC] leading-relaxed focus:outline-none"
+                      >
+                        {a.verify2faHeading}
+                      </h1>
+                    </div>
+                    <p className="text-sm text-[#6B5E4F] dark:text-[#CBD5E1] leading-relaxed">
+                      {a.verify2faDesc}
+                    </p>
+                  </div>
+
+                  {/* Mode Switcher */}
+                  <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-[#EEE7DA] dark:bg-[#1C2C42] p-1 border border-[#E6DED1] dark:border-[#2B3F59]">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setVerifyMode("totp");
+                        setFormError(null);
+                      }}
+                      className={`rounded-lg py-2 text-xs font-semibold transition-colors ${
+                        verifyMode === "totp"
+                          ? "bg-white text-[#713700] shadow-sm dark:bg-[#0A1527] dark:text-[#E1B16E]"
+                          : "text-[#6B5E4F] dark:text-[#94A3B8]"
+                      }`}
+                    >
+                      {a.verifyModeTotp}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setVerifyMode("backup");
+                        setFormError(null);
+                      }}
+                      className={`rounded-lg py-2 text-xs font-semibold transition-colors ${
+                        verifyMode === "backup"
+                          ? "bg-white text-[#713700] shadow-sm dark:bg-[#0A1527] dark:text-[#E1B16E]"
+                          : "text-[#6B5E4F] dark:text-[#94A3B8]"
+                      }`}
+                    >
+                      {a.verifyModeBackup}
+                    </button>
+                  </div>
+
+                  {verifyMode === "totp" ? (
+                    <div className="space-y-1.5 text-start">
+                      <Label
+                        htmlFor="admin-verify-totp"
+                        className="text-xs font-semibold text-[#1F1A14] dark:text-[#E2E8F0] leading-relaxed"
+                      >
+                        {a.verifyTotpLabel}
+                      </Label>
+                      <p
+                        id="admin-verify-totp-hint"
+                        className="text-xs text-[#6B5E4F] dark:text-[#94A3B8] leading-relaxed"
+                      >
+                        {a.verifyTotpHint}
+                      </p>
+                      <Input
+                        ref={verifyCodeInputRef}
+                        id="admin-verify-totp"
+                        type="text"
+                        inputMode="numeric"
+                        pattern="[0-9]*"
+                        autoComplete="one-time-code"
+                        maxLength={6}
+                        dir="ltr"
+                        placeholder="123456"
+                        value={verifyTotpCode}
+                        aria-invalid={Boolean(formError)}
+                        aria-describedby={
+                          formError
+                            ? "admin-verify-totp-hint auth-form-error"
+                            : "admin-verify-totp-hint"
+                        }
+                        onChange={(e) => {
+                          setVerifyTotpCode(sanitizeTotpDigits(e.target.value));
+                          if (formError) setFormError(null);
+                        }}
+                        className="h-11 text-center font-mono text-xl font-bold tracking-[0.3em] bg-[#FAF7F0] dark:bg-[#0A1527] border-[#E6DED1] dark:border-[#2B3F59]"
+                      />
+                    </div>
+                  ) : (
+                    <div className="space-y-1.5 text-start">
+                      <Label
+                        htmlFor="admin-verify-backup"
+                        className="text-xs font-semibold text-[#1F1A14] dark:text-[#E2E8F0] leading-relaxed"
+                      >
+                        {a.verifyBackupLabel}
+                      </Label>
+                      <p
+                        id="admin-verify-backup-hint"
+                        className="text-xs text-[#6B5E4F] dark:text-[#94A3B8] leading-relaxed"
+                      >
+                        {a.verifyBackupHint}
+                      </p>
+                      <Input
+                        ref={verifyBackupInputRef}
+                        id="admin-verify-backup"
+                        type="text"
+                        autoComplete="off"
+                        autoCorrect="off"
+                        autoCapitalize="characters"
+                        spellCheck={false}
+                        maxLength={12}
+                        dir="ltr"
+                        placeholder={a.verifyBackupPlaceholder}
+                        value={verifyBackupCode}
+                        aria-invalid={Boolean(formError)}
+                        aria-describedby={
+                          formError
+                            ? "admin-verify-backup-hint auth-form-error"
+                            : "admin-verify-backup-hint"
+                        }
+                        onChange={(e) => {
+                          setVerifyBackupCode(normalizeBackupCodeInput(e.target.value));
+                          if (formError) setFormError(null);
+                        }}
+                        className="h-11 text-center font-mono text-lg font-bold tracking-widest bg-[#FAF7F0] dark:bg-[#0A1527] border-[#E6DED1] dark:border-[#2B3F59]"
+                      />
+                      {backupCodesRemaining !== null && (
+                        <p className="text-[11px] text-[#6B5E4F] dark:text-[#94A3B8]">
+                          {a.verifyRemainingCodesPrefix}{" "}
+                          <strong className="text-[#1F1A14] dark:text-[#F8FAFC]">
+                            {formatLocaleNumber(backupCodesRemaining, language)}
+                          </strong>
+                        </p>
+                      )}
+                    </div>
+                  )}
+
+                  <div className="flex items-start gap-2.5 text-start">
+                    <Checkbox
+                      id="trust-device-verify"
+                      checked={trustDevice}
+                      onCheckedChange={(checked) => setTrustDevice(checked === true)}
+                      className="mt-0.5"
+                    />
+                    <div className="space-y-0.5">
+                      <Label
+                        htmlFor="trust-device-verify"
+                        className="text-xs font-medium leading-relaxed cursor-pointer"
+                      >
+                        {a.trustDeviceCheckbox}
+                      </Label>
+                      <p className="text-[11px] text-[#6B5E4F] dark:text-[#94A3B8] leading-relaxed">
+                        {a.trustDeviceHint}
+                      </p>
+                    </div>
+                  </div>
+
+                  {formError && (
+                    <Alert id="auth-form-error" variant="destructive" role="alert">
+                      <ShieldAlert className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      <AlertDescription className="leading-relaxed">
+                        {formError}
+                      </AlertDescription>
+                    </Alert>
+                  )}
+
+                  <Button
+                    type="submit"
+                    disabled={isLoading}
+                    className="w-full h-11 font-semibold bg-[#713700] hover:bg-[#5A2C00] text-white dark:bg-[#E1B16E] dark:hover:bg-[#D4A25D] dark:text-[#0A1527] gap-2"
+                  >
+                    {isLoading ? (
+                      <>
+                        <RefreshCw className="w-4 h-4 animate-spin" aria-hidden="true" />
+                        <span>{a.verifying2faButton}</span>
+                      </>
+                    ) : (
+                      <>
+                        <span>{a.verify2faButton}</span>
+                        <DirectionalArrow className="w-4 h-4" aria-hidden="true" />
+                      </>
+                    )}
+                  </Button>
+
+                  <div className="text-center pt-1">
+                    <button
+                      type="button"
+                      onClick={resetToEmailStep}
+                      className="text-xs text-[#6B5E4F] hover:text-[#713700] dark:text-[#94A3B8] dark:hover:text-[#E1B16E] underline"
+                    >
+                      {a.useDifferentEmail}
+                    </button>
+                  </div>
+                </motion.form>
+              )}
+            </AnimatePresence>
+          </div>
+
+          {/* Card Footer (matches Figma EM-01 Warm Ivory / Dark Obsidian Footer) */}
+          <div className="px-6 py-3.5 border-t border-[#E6DED1] bg-[#EEE7DA] text-[#6B5E4F] dark:border-[#2B3F59] dark:bg-[#101C2E] dark:text-[#94A3B8] flex flex-wrap items-center justify-between gap-2 text-[11px]">
+            <span>QurApp Security · Email + TOTP 2FA</span>
+            <span>Resend · RFC 6238</span>
+          </div>
+        </div>
+      </main>
+
+      <footer className="py-4 text-center text-[11px] text-[#6B5E4F] dark:text-[#94A3B8] px-4">
+        <span>Your Quran. Your Community. Your Journey.</span>
+      </footer>
     </div>
   );
 };
