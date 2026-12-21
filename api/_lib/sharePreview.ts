@@ -659,6 +659,14 @@ export async function resolveSharePreview(
         d.hadithNumber != null && String(d.hadithNumber).trim() !== ''
           ? String(d.hadithNumber).trim()
           : null;
+      const fallbackHadithPath =
+        book && number
+          ? `/hadith/${encId}/${encodeURIComponent(book)}/${encodeURIComponent(number)}`
+          : number
+            ? `/hadith/${encId}/${encodeURIComponent(number)}`
+            : book
+              ? `/hadith/${encId}/${encodeURIComponent(book)}`
+              : `/hadith/${encId}`;
       const preview: SharePreviewData = {
         ...d,
         id: d.id || id,
@@ -673,6 +681,8 @@ export async function resolveSharePreview(
         host: { name: d.compiler || d.collectionName || 'QurApp Hadith', avatarUrl: null },
         isPrivate: false,
         isLiveNow: false,
+        canonicalPath: d.canonicalPath || fallbackHadithPath,
+        deepLinkPath: d.deepLinkPath || d.canonicalPath || fallbackHadithPath,
       };
       return { preview, effectiveKind: 'hadith', notFound: false };
     }
@@ -693,6 +703,10 @@ export async function resolveSharePreview(
     const bookRes = await fetchPreviewJson<BookPreviewPayload>(bookUrl);
     if (bookRes.ok && bookRes.data) {
       const d = bookRes.data;
+      const fallbackBookPath =
+        page && /^\d+$/.test(page)
+          ? `/books/${encId}/${encodeURIComponent(page)}`
+          : `/books/${encId}`;
       const preview: SharePreviewData = {
         ...d,
         id: d.id || id,
@@ -706,6 +720,8 @@ export async function resolveSharePreview(
         host: { name: d.author || 'QurApp Islamic Library', avatarUrl: null },
         isPrivate: false,
         isLiveNow: false,
+        canonicalPath: d.canonicalPath || fallbackBookPath,
+        deepLinkPath: d.deepLinkPath || d.canonicalPath || fallbackBookPath,
       };
       return { preview, effectiveKind: 'book', notFound: false };
     }
