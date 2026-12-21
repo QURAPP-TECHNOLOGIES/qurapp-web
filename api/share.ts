@@ -21,7 +21,7 @@ function stripExistingSocialAndTitleTags(html: string): string {
     .replace(/<title>[\s\S]*?<\/title>/gi, '')
     .replace(/<link\s+rel=["']canonical["'][^>]*>/gi, '')
     .replace(
-      /<meta\s+(?:name|property)=["'](?:title|description|robots|og:[^"']+|twitter:[^"']+|al:[^"']+|apple-itunes-app)["'][^>]*>/gi,
+      /<meta\s+(?:name|property)=["'](?:title|description|robots|og:[^"']+|video:[^"']+|twitter:[^"']+|al:[^"']+|apple-itunes-app)["'][^>]*>/gi,
       '',
     );
 }
@@ -38,7 +38,7 @@ function buildMetaTagsBlock(
   const deepEsc = escapeHtml(meta.deepLinkUrl);
   const typeEsc = escapeHtml(meta.ogType);
 
-  return [
+  const tags = [
     `<title>${titleEsc}</title>`,
     `<meta name="title" content="${titleEsc}" />`,
     `<meta name="description" content="${descEsc}" />`,
@@ -54,6 +54,38 @@ function buildMetaTagsBlock(
     `<meta property="og:image:width" content="1200" />`,
     `<meta property="og:image:height" content="630" />`,
     `<meta property="og:image:alt" content="${ogTitleEsc}" />`,
+  ];
+
+  if (meta.ogAlternateImageUrl) {
+    const altEsc = escapeHtml(meta.ogAlternateImageUrl);
+    const altTypeEsc = escapeHtml(meta.ogAlternateImageType || 'image/jpeg');
+    tags.push(
+      `<meta property="og:image" content="${altEsc}" />`,
+      `<meta property="og:image:secure_url" content="${altEsc}" />`,
+      `<meta property="og:image:type" content="${altTypeEsc}" />`,
+      `<meta property="og:image:width" content="${meta.ogAlternateImageWidth || 540}" />`,
+      `<meta property="og:image:height" content="${meta.ogAlternateImageHeight || 960}" />`,
+      `<meta property="og:image:alt" content="${ogTitleEsc}" />`,
+    );
+  }
+
+  if (meta.ogVideoUrl) {
+    const vidEsc = escapeHtml(meta.ogVideoUrl);
+    const vidTypeEsc = escapeHtml(meta.ogVideoType || 'video/mp4');
+    tags.push(
+      `<meta property="og:video" content="${vidEsc}" />`,
+      `<meta property="og:video:url" content="${vidEsc}" />`,
+      `<meta property="og:video:secure_url" content="${vidEsc}" />`,
+      `<meta property="og:video:type" content="${vidTypeEsc}" />`,
+      `<meta property="og:video:width" content="${meta.ogVideoWidth || 1080}" />`,
+      `<meta property="og:video:height" content="${meta.ogVideoHeight || 1920}" />`,
+    );
+    if (meta.ogVideoDurationSec && meta.ogVideoDurationSec > 0) {
+      tags.push(`<meta property="video:duration" content="${meta.ogVideoDurationSec}" />`);
+    }
+  }
+
+  tags.push(
     `<meta property="og:site_name" content="QurApp" />`,
     `<meta name="twitter:card" content="summary_large_image" />`,
     `<meta name="twitter:url" content="${urlEsc}" />`,
@@ -66,7 +98,9 @@ function buildMetaTagsBlock(
     `<meta property="al:android:url" content="${deepEsc}" />`,
     `<meta property="al:android:package" content="${ANDROID_PACKAGE_NAME}" />`,
     `<meta property="al:android:app_name" content="QurApp" />`,
-  ].join('\n    ');
+  );
+
+  return tags.join('\n    ');
 }
 
 function buildMinimalFallbackDocument(
@@ -79,15 +113,80 @@ function buildMinimalFallbackDocument(
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
     ${metaBlock}
     ${bootstrapScript}
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: #F9F6F1;
+        --card: #FCFBF9;
+        --border: #E5DED4;
+        --fg: #423024;
+        --muted: #847061;
+        --accent: #825331;
+        --accent-fg: #FCFBF9;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #0D162A;
+          --card: #1A273D;
+          --border: #2C3A50;
+          --fg: #F5F3EF;
+          --muted: #A5B0C0;
+          --accent: #A66B3F;
+          --accent-fg: #F9F6F1;
+        }
+      }
+      * { box-sizing: border-box; }
+      body {
+        background: var(--bg);
+        color: var(--fg);
+        font-family: system-ui, -apple-system, sans-serif;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 100dvh;
+        margin: 0;
+        padding: 24px;
+      }
+      main {
+        max-width: 520px;
+        width: 100%;
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-radius: 20px;
+        padding: 28px;
+        text-align: center;
+      }
+      .badge {
+        font-size: 12px;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: var(--accent);
+        font-weight: 700;
+        margin: 0 0 12px;
+      }
+      h1 { font-size: clamp(1.25rem, 1rem + 0.8vw, 1.5rem); line-height: 1.35; margin: 0 0 12px; }
+      p.desc { font-size: 14px; line-height: 1.55; color: var(--muted); margin: 0 0 24px; }
+      a.cta {
+        display: inline-block;
+        background: var(--accent);
+        color: var(--accent-fg);
+        font-weight: 700;
+        padding: 12px 24px;
+        border-radius: 12px;
+        text-decoration: none;
+        min-height: 44px;
+      }
+    </style>
   </head>
-  <body style="background:#141210;color:#F3EEE6;font-family:system-ui,-apple-system,sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;padding:24px;">
-    <main style="max-width:440px;width:100%;background:#1E1915;border:1px solid #3D332B;border-radius:20px;padding:28px;text-align:center;">
-      <p style="font-size:12px;letter-spacing:0.08em;text-transform:uppercase;color:#D5A16D;margin:0 0 12px;">${escapeHtml(meta.badgeLabel)}</p>
-      <h1 style="font-size:22px;line-height:1.35;margin:0 0 12px;">${escapeHtml(meta.ogTitle)}</h1>
-      <p style="font-size:14px;line-height:1.5;color:#B9B5AE;margin:0 0 24px;">${escapeHtml(meta.description)}</p>
-      <a href="${escapeHtml(meta.deepLinkUrl)}" style="display:inline-block;background:#D5A16D;color:#141210;font-weight:700;padding:12px 24px;border-radius:12px;text-decoration:none;">Open in QurApp</a>
+  <body>
+    <main>
+      <p class="badge">${escapeHtml(meta.badgeLabel)}</p>
+      <h1 dir="auto">${escapeHtml(meta.ogTitle)}</h1>
+      <p class="desc" dir="auto">${escapeHtml(meta.description)}</p>
+      <a class="cta" href="${escapeHtml(meta.deepLinkUrl)}">Open in QurApp</a>
     </main>
   </body>
 </html>`;

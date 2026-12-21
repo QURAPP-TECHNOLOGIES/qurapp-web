@@ -468,6 +468,7 @@ export const ja: typeof en = {
     backToHome: "QurApp を見る",
     audioPreviewLabel: "QurApp 音声クリッププレーヤー",
     videoPreviewLabel: "QurApp 動画クリッププレーヤー",
+    downloadClip: "動画をダウンロード",
     duoInviteBadge: "デュオ継続招待",
     duoInviteTitle: "クルアーン継続ペアに参加",
     duoInviteDescription: "やさしいリマインダーと共有のマイルストーンで、毎日のクルアーン朗誦を無理なく続けましょう。",

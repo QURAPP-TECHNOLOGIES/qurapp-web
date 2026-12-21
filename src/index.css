@@ -6,6 +6,7 @@
 
 @layer base {
   :root {
+    color-scheme: light dark;
     /* Warm Beige/Brown Theme - QurApp Design */
     --background: 35 33% 96%; /* #F9F6F1 Beige */
     --foreground: 24 30% 20%; /* Dark brown text */
@@ -49,7 +50,20 @@
     --shadow-card: 0 8px 30px -8px hsl(24 45% 35% / 0.1);
   }
 
+  :root:has(> head > meta[name="color-scheme"][content="dark"]) {
+    color-scheme: dark;
+  }
+
+  :root:has(> head > meta[name="color-scheme"][content="light"]) {
+    color-scheme: light;
+  }
+
+  .light {
+    color-scheme: light;
+  }
+
   .dark {
+    color-scheme: dark;
     /* Deep Navy Theme - QurApp Design System */
     --background: 221 53% 11%; /* #0D162A Deep Navy Canvas */
     --foreground: 40 20% 95%; /* #F5F3EF Primary Text */

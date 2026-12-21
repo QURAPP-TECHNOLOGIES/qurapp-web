@@ -493,7 +493,6 @@ export function NotificationManagement() {
                           Registered Users
                         </SelectItem>
                         <SelectItem value="all">All Users</SelectItem>
-                        <SelectItem value="guests">Guests Only</SelectItem>
                       </SelectContent>
                     </Select>
                   </div>

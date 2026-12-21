@@ -451,6 +451,7 @@ export const id: typeof en = {
     backToHome: "Jelajahi QurApp",
     audioPreviewLabel: "Pemutar klip audio QurApp",
     videoPreviewLabel: "Pemutar klip video QurApp",
+    downloadClip: "Unduh Video",
     duoInviteBadge: "Undangan Duo Streak",
     duoInviteTitle: "Gabung Duo Tilawah Al-Qur'an",
     duoInviteDescription: "Jaga keistiqamahan tilawah Al-Qur'an harian bersama teman melalui pengingat lembut dan target bersama.",

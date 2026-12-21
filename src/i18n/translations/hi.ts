@@ -519,6 +519,7 @@ export const hi = {
     backToHome: "QurApp देखें",
     audioPreviewLabel: "QurApp ऑडियो क्लिप प्लेयर",
     videoPreviewLabel: "QurApp वीडियो क्लिप प्लेयर",
+    downloadClip: "वीडियो डाउनलोड करें",
     duoInviteBadge: "स्ट्रीक डुओ आमंत्रण",
     duoInviteTitle: "क़ुरआन तिलावत जोड़ी (डुओ) में जुड़ें",
     duoInviteDescription: "सौम्य अनुस्मारक और साझा लक्ष्यों के साथ प्रतिदिन क़ुरआन तिलावत में निरंतरता बनाए रखें।",

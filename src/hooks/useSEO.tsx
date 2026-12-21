@@ -5,6 +5,10 @@ export interface SEOProps {
   description?: string;
   keywords?: string;
   image?: string;
+  alternateImage?: string;
+  alternateImageType?: string;
+  alternateImageWidth?: number;
+  alternateImageHeight?: number;
   url?: string;
   type?: "website" | "article" | "profile" | "video.other" | "music.song";
   noindex?: boolean;
@@ -12,6 +16,9 @@ export interface SEOProps {
   audioType?: string;
   video?: string;
   videoType?: string;
+  videoWidth?: number;
+  videoHeight?: number;
+  videoDurationSec?: number;
   locale?: string;
   iosAppUrl?: string;
   androidAppUrl?: string;
@@ -29,6 +36,10 @@ export const useSEO = ({
   description,
   keywords,
   image,
+  alternateImage,
+  alternateImageType,
+  alternateImageWidth,
+  alternateImageHeight,
   url,
   type = "website",
   noindex = false,
@@ -36,6 +47,9 @@ export const useSEO = ({
   audioType,
   video,
   videoType,
+  videoWidth,
+  videoHeight,
+  videoDurationSec,
   locale,
   iosAppUrl,
   androidAppUrl,
@@ -99,7 +113,49 @@ export const useSEO = ({
     setOrRemoveMetaTag("og:audio", audio, true);
     setOrRemoveMetaTag("og:audio:type", audio ? audioType : undefined, true);
     setOrRemoveMetaTag("og:video", video, true);
+    setOrRemoveMetaTag("og:video:url", video, true);
+    setOrRemoveMetaTag("og:video:secure_url", video, true);
     setOrRemoveMetaTag("og:video:type", video ? videoType : undefined, true);
+    setOrRemoveMetaTag(
+      "og:video:width",
+      video && videoWidth ? String(videoWidth) : undefined,
+      true,
+    );
+    setOrRemoveMetaTag(
+      "og:video:height",
+      video && videoHeight ? String(videoHeight) : undefined,
+      true,
+    );
+    setOrRemoveMetaTag(
+      "video:duration",
+      video && videoDurationSec ? String(videoDurationSec) : undefined,
+      true,
+    );
+
+    // Managed alternate OG image block (e.g. clip 9:16 thumbnail alongside 1200x630 card)
+    document
+      .querySelectorAll('meta[data-qurapp-alt-og="true"]')
+      .forEach((el) => el.remove());
+    if (alternateImage && alternateImage.trim()) {
+      const altUrl = alternateImage.startsWith("http")
+        ? alternateImage
+        : `${SITE_URL}${alternateImage}`;
+      const altTags: Array<[string, string]> = [
+        ["og:image", altUrl],
+        ["og:image:secure_url", altUrl],
+        ["og:image:type", alternateImageType || "image/jpeg"],
+        ["og:image:width", String(alternateImageWidth || 540)],
+        ["og:image:height", String(alternateImageHeight || 960)],
+        ["og:image:alt", fullTitle],
+      ];
+      for (const [prop, content] of altTags) {
+        const el = document.createElement("meta");
+        el.setAttribute("property", prop);
+        el.setAttribute("content", content);
+        el.setAttribute("data-qurapp-alt-og", "true");
+        document.head.appendChild(el);
+      }
+    }
 
     // App Links meta tags
     setOrRemoveMetaTag("al:ios:url", iosAppUrl, true);
@@ -123,7 +179,22 @@ export const useSEO = ({
 
     return () => {
       // Clear page-specific media/AppLink tags when leaving share/invite views
-      for (const prop of ["og:audio", "og:audio:type", "og:video", "og:video:type", "al:ios:url", "al:android:url"]) {
+      document
+        .querySelectorAll('meta[data-qurapp-alt-og="true"]')
+        .forEach((el) => el.remove());
+      for (const prop of [
+        "og:audio",
+        "og:audio:type",
+        "og:video",
+        "og:video:url",
+        "og:video:secure_url",
+        "og:video:type",
+        "og:video:width",
+        "og:video:height",
+        "video:duration",
+        "al:ios:url",
+        "al:android:url",
+      ]) {
         document.querySelector(`meta[property="${prop}"]`)?.remove();
       }
     };
@@ -132,6 +203,10 @@ export const useSEO = ({
     description,
     keywords,
     image,
+    alternateImage,
+    alternateImageType,
+    alternateImageWidth,
+    alternateImageHeight,
     url,
     type,
     noindex,
@@ -139,6 +214,9 @@ export const useSEO = ({
     audioType,
     video,
     videoType,
+    videoWidth,
+    videoHeight,
+    videoDurationSec,
     locale,
     iosAppUrl,
     androidAppUrl,

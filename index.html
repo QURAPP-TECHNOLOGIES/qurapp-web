@@ -49,7 +49,34 @@
     <meta name="twitter:creator" content="@QurApp" />
     
     <!-- Additional Meta Tags -->
-    <meta name="theme-color" content="#713700" />
+    <meta name="color-scheme" content="light dark" />
+    <script>
+      try {
+        var __qaSaved = localStorage.getItem("theme");
+        var __qaMeta = document.querySelector('meta[name="color-scheme"]');
+        var __qaPref = __qaSaved === "light" || __qaSaved === "dark" ? __qaSaved : "light dark";
+        if (__qaMeta) __qaMeta.setAttribute("content", __qaPref);
+        var __qaResolved =
+          __qaPref === "light" || __qaPref === "dark"
+            ? __qaPref
+            : (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+        document.documentElement.classList.remove("light", "dark");
+        document.documentElement.classList.add(__qaResolved);
+        var __qaThemeColor = __qaResolved === "dark" ? "#0D162A" : "#F9F6F1";
+        window.__QURAPP_INITIAL_THEME_COLOR__ = __qaThemeColor;
+      } catch (_) {}
+    </script>
+    <meta name="theme-color" content="#F9F6F1" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0D162A" media="(prefers-color-scheme: dark)" />
+    <script>
+      try {
+        if (window.__QURAPP_INITIAL_THEME_COLOR__) {
+          document.querySelectorAll('meta[name="theme-color"]').forEach(function (el) {
+            el.setAttribute("content", window.__QURAPP_INITIAL_THEME_COLOR__);
+          });
+        }
+      } catch (_) {}
+    </script>
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />

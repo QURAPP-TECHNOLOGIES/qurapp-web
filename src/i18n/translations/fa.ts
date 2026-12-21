@@ -468,6 +468,7 @@ export const fa: typeof en = {
     backToHome: "کاوش در QurApp",
     audioPreviewLabel: "پخش‌کننده کلیپ صوتی QurApp",
     videoPreviewLabel: "پخش‌کننده کلیپ ویدیویی QurApp",
+    downloadClip: "دانلود ویدیو",
     duoInviteBadge: "دعوت‌نامه دونفره تلاوت",
     duoInviteTitle: "به هم‌تلاوت قرآنی بپیوندید",
     duoInviteDescription: "با یادآوری‌های دوستانه و دستاوردهای مشترک، تلاوت روزانه قرآن را با استمرار ادامه دهید.",

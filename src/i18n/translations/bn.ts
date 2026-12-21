@@ -519,6 +519,7 @@ export const bn = {
     backToHome: "QurApp দেখুন",
     audioPreviewLabel: "QurApp অডিও ক্লিপ প্লেয়ার",
     videoPreviewLabel: "QurApp ভিডিও ক্লিপ প্লেয়ার",
+    downloadClip: "ভিডিও ডাউনলোড করুন",
     duoInviteBadge: "স্ট্রিক ডুও আমন্ত্রণ",
     duoInviteTitle: "কুরআন তিলাওয়াতের জুটিতে যোগ দিন",
     duoInviteDescription: "ভালোবাসাপূর্ণ রিমাইন্ডার ও যৌথ লক্ষ্যের মাধ্যমে প্রতিদিন কুরআন তিলাওয়াতে নিয়মিত থাকুন।",

@@ -101,6 +101,14 @@ export interface SharePreviewData {
   waveformPeaks?: number[] | null;
   ayahHighlight?: ClipAyahHighlight | null;
   chaptersCount?: number | null;
+  thumbnailUrl?: string | null;
+  thumbnailContentType?: string | null;
+  thumbnailWidth?: number | null;
+  thumbnailHeight?: number | null;
+  videoUrl?: string | null;
+  videoContentType?: string | null;
+  videoWidth?: number | null;
+  videoHeight?: number | null;
   // Streak Invite fields
   inviteToken?: string | null;
   circleId?: string | null;
@@ -180,6 +188,15 @@ export interface SocialMetaBundle {
   description: string;
   ogType: string;
   ogImageUrl: string;
+  ogAlternateImageUrl?: string | null;
+  ogAlternateImageType?: string | null;
+  ogAlternateImageWidth?: number | null;
+  ogAlternateImageHeight?: number | null;
+  ogVideoUrl?: string | null;
+  ogVideoType?: string | null;
+  ogVideoWidth?: number | null;
+  ogVideoHeight?: number | null;
+  ogVideoDurationSec?: number | null;
   canonicalUrl: string;
   deepLinkUrl: string;
   badgeLabel: string;
@@ -628,8 +645,8 @@ export async function resolveSharePreview(
     } else if (book) {
       hadithPath += `/${encodeURIComponent(book)}`;
     }
-    interface HadithPreviewPayload extends Partial<SharePreviewData> {
-      hadithNumber?: string | number;
+    interface HadithPreviewPayload extends Omit<Partial<SharePreviewData>, 'hadithNumber'> {
+      hadithNumber?: string | number | null;
       collectionName?: string;
       englishText?: string;
       bookTitle?: string;
@@ -638,10 +655,16 @@ export async function resolveSharePreview(
     const hadithRes = await fetchPreviewJson<HadithPreviewPayload>(hadithPath);
     if (hadithRes.ok && hadithRes.data) {
       const d = hadithRes.data;
+      const hadithNumberStr =
+        d.hadithNumber != null && String(d.hadithNumber).trim() !== ''
+          ? String(d.hadithNumber).trim()
+          : null;
       const preview: SharePreviewData = {
         ...d,
+        id: d.id || id,
         entityType: 'hadith',
-        title: d.hadithNumber ? `${d.collectionName} #${d.hadithNumber}` : (d.collectionName || id),
+        hadithNumber: hadithNumberStr,
+        title: hadithNumberStr ? `${d.collectionName} #${hadithNumberStr}` : (d.collectionName || id),
         subtitle:
           d.englishText ||
           d.bookTitle ||
@@ -672,6 +695,7 @@ export async function resolveSharePreview(
       const d = bookRes.data;
       const preview: SharePreviewData = {
         ...d,
+        id: d.id || id,
         entityType: 'book',
         title: d.title || 'Islamic Library Book',
         subtitle:
@@ -1009,7 +1033,7 @@ export function buildSocialMeta(
     preview.id,
     preview.title,
     preview.subtitle || '',
-    preview.photoUrl || '',
+    (preview.photoUrl || '').split('?')[0],
     preview.status || '',
     String(preview.isPrivate),
     String(preview.isLiveNow),
@@ -1324,9 +1348,17 @@ export function buildSocialMeta(
 
   if (preview.entityType === 'clip' || preview.entityType === 'replay') {
     const isClip = preview.entityType === 'clip';
+    const rawVideoUrl = isClip && !preview.isPrivate ? preview.videoUrl : null;
+    const safeVideoUrl = rawVideoUrl && isAllowedImageUrl(rawVideoUrl) ? rawVideoUrl : null;
+    const rawThumbUrl = isClip && !preview.isPrivate ? (preview.thumbnailUrl || preview.photoUrl) : null;
+    const safeThumbUrl = rawThumbUrl && isAllowedImageUrl(rawThumbUrl) ? rawThumbUrl : null;
+    const hasVideo = Boolean(safeVideoUrl);
+
     const badgeLabel = preview.isPrivate
       ? (isClip ? 'PRIVATE CLIP' : 'PRIVATE REPLAY')
-      : (isClip ? 'AUDIO CLIP' : 'SESSION REPLAY');
+      : isClip
+        ? (hasVideo ? 'VIDEO CLIP' : 'AUDIO CLIP')
+        : 'SESSION REPLAY';
     const durationText = formatDurationCompact(preview.durationMs);
     const ogTitle = preview.title;
     const parts: string[] = [];
@@ -1338,17 +1370,34 @@ export function buildSocialMeta(
     const lead = parts.join(' • ');
     const description = [
       lead || null,
-      preview.subtitle || (isClip ? 'Listen to this QurApp clip.' : 'Listen to this session replay on QurApp.'),
+      preview.subtitle ||
+        (isClip
+          ? (hasVideo ? 'Watch this video clip on QurApp.' : 'Listen to this QurApp clip.')
+          : 'Listen to this session replay on QurApp.'),
     ]
       .filter(Boolean)
       .join(' — ');
+
+    const durationSec =
+      typeof preview.durationMs === 'number' && Number.isFinite(preview.durationMs) && preview.durationMs > 0
+        ? Math.max(1, Math.round(preview.durationMs / 1000))
+        : null;
 
     return {
       title: `${ogTitle} | QurApp`,
       ogTitle,
       description,
-      ogType: 'music.song',
+      ogType: hasVideo ? 'video.other' : 'music.song',
       ogImageUrl,
+      ogAlternateImageUrl: safeThumbUrl,
+      ogAlternateImageType: safeThumbUrl ? (preview.thumbnailContentType || 'image/jpeg') : null,
+      ogAlternateImageWidth: safeThumbUrl ? (preview.thumbnailWidth || 540) : null,
+      ogAlternateImageHeight: safeThumbUrl ? (preview.thumbnailHeight || 960) : null,
+      ogVideoUrl: safeVideoUrl,
+      ogVideoType: safeVideoUrl ? (preview.videoContentType || 'video/mp4') : null,
+      ogVideoWidth: safeVideoUrl ? (preview.videoWidth || 1080) : null,
+      ogVideoHeight: safeVideoUrl ? (preview.videoHeight || 1920) : null,
+      ogVideoDurationSec: safeVideoUrl ? durationSec : null,
       canonicalUrl,
       deepLinkUrl,
       badgeLabel,

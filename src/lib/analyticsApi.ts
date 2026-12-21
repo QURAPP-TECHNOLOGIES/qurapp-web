@@ -84,8 +84,39 @@ export interface GrowthStatsResponse extends AnalyticsEnvelope {
   dailySignups: Array<{ day: string; new_users: number }>;
   onboardingFunnel: Array<{ status: string; count: number }>;
   waitlistByPlatform: Array<{ platform: string; count: number }>;
-  languages: Array<{ locale: string; total: number; guests: number }>;
-  countries: Array<{ country: string; total: number; guests: number }>;
+  languages: Array<{ locale: string; total: number; premium?: number; guests?: number }>;
+  countries: Array<{ country: string; total: number; premium?: number; guests?: number }>;
+  premiumFunnel?: {
+    registeredUsers: number;
+    onboardingCompleted: number;
+    activeUsersWindow: number;
+    everSubscribed: number;
+    activePremium: number;
+    graceOrPending: number;
+    churnedPremium: number;
+    onboardingRatePct: number;
+    freeToPremiumRatePct: number;
+    onboardingToPremiumRatePct: number;
+  };
+  accountDeletions?: {
+    totalInWindow: number;
+    netGrowthInWindow: number;
+    deletionRatePct: number;
+    hardDeleted: number;
+    anonymizedBillingRetained: number;
+    dailyDeletions: Array<{ day: string; deletions: number }>;
+    byReauthMethod: Array<{ method: string; count: number }>;
+    byReason: Array<{ reason: string; count: number }>;
+  };
+  premiumByProvider?: Array<{
+    provider: string;
+    activeCount: number;
+    totalCount: number;
+  }>;
+  dailyPremiumConversions?: Array<{
+    day: string;
+    conversions: number;
+  }>;
   attributionChannels: Array<{
     channel: string;
     installs: number;

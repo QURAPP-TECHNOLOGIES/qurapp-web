@@ -520,6 +520,7 @@ export const en = {
     backToHome: "Explore QurApp",
     audioPreviewLabel: "QurApp audio clip player",
     videoPreviewLabel: "QurApp video clip player",
+    downloadClip: "Download Video",
     duoInviteBadge: "Streak Duo Invite",
     duoInviteTitle: "Join a Qur'an Accountability Duo",
     duoInviteDescription: "Stay consistent with daily Quran recitation together through gentle reminders and shared streak milestones.",

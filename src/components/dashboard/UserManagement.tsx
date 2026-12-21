@@ -16,7 +16,6 @@ import {
   ExternalLink,
   RefreshCw,
   Search,
-  Shield,
   Sparkles,
   UserCheck,
   Users,
@@ -226,7 +225,6 @@ export function UserManagement() {
   const [searchInput, setSearchInput] = useState("");
   const [appliedSearch, setAppliedSearch] = useState("");
   const [roleFilter, setRoleFilter] = useState("all");
-  const [accountTypeFilter, setAccountTypeFilter] = useState("all");
   const [scholarFilter, setScholarFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
   const [languageFilter, setLanguageFilter] = useState("all");
@@ -254,7 +252,6 @@ export function UserManagement() {
     () => ({
       q: appliedSearch.trim() || undefined,
       role: roleFilter !== "all" ? roleFilter : undefined,
-      accountType: accountTypeFilter !== "all" ? accountTypeFilter : undefined,
       isScholar: scholarFilter !== "all" ? scholarFilter : undefined,
       status: statusFilter !== "all" ? statusFilter : undefined,
       preferredLanguage: languageFilter !== "all" ? languageFilter : undefined,
@@ -267,7 +264,6 @@ export function UserManagement() {
     [
       appliedSearch,
       roleFilter,
-      accountTypeFilter,
       scholarFilter,
       statusFilter,
       languageFilter,
@@ -312,7 +308,6 @@ export function UserManagement() {
       const params = new URLSearchParams();
       if (filters.q) params.set("q", filters.q);
       if (filters.role) params.set("role", filters.role);
-      if (filters.accountType) params.set("accountType", filters.accountType);
       if (filters.isScholar) params.set("isScholar", filters.isScholar);
       if (filters.status) params.set("status", filters.status);
       if (filters.preferredLanguage) {
@@ -452,11 +447,17 @@ export function UserManagement() {
         header: () => <span>Account</span>,
         cell: ({ row }) => {
           const u = row.original;
+          const isDeleted =
+            String(u.onboardingStatus || "").toUpperCase() === "DELETED";
           return (
             <div className="flex flex-wrap items-center gap-1">
-              <Badge variant={u.isGuest ? "outline" : "secondary"}>
-                {u.isGuest ? "Guest" : "Registered"}
-              </Badge>
+              {isDeleted ? (
+                <Badge variant="destructive">Deleted (Anonymized)</Badge>
+              ) : (
+                <Badge variant={u.isGuest ? "outline" : "secondary"}>
+                  {u.isGuest ? "Guest" : "Registered"}
+                </Badge>
+              )}
               {u.isScholar && (
                 <Badge className="bg-sky-500/15 text-sky-600 dark:text-sky-400 border-sky-500/30">
                   Scholar
@@ -626,7 +627,7 @@ export function UserManagement() {
       </div>
 
       {/* Summary KPI Strip */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         {[
           {
             label: "Total Users",
@@ -637,11 +638,6 @@ export function UserManagement() {
             label: "Registered",
             value: summary?.registeredUsers ?? 0,
             icon: UserCheck,
-          },
-          {
-            label: "Guest Accounts",
-            value: summary?.guestUsers ?? 0,
-            icon: Shield,
           },
           {
             label: "Verified Scholars",
@@ -701,24 +697,7 @@ export function UserManagement() {
             </Button>
           </form>
 
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
-            <Select
-              value={accountTypeFilter}
-              onValueChange={(v) => {
-                setAccountTypeFilter(v);
-                resetPagination();
-              }}
-            >
-              <SelectTrigger aria-label="Account type filter">
-                <SelectValue placeholder="Account Type" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All Accounts</SelectItem>
-                <SelectItem value="REGISTERED">Registered</SelectItem>
-                <SelectItem value="GUEST">Guest</SelectItem>
-              </SelectContent>
-            </Select>
-
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2">
             <Select
               value={scholarFilter}
               onValueChange={(v) => {
@@ -838,7 +817,6 @@ export function UserManagement() {
                 setSearchInput("");
                 setAppliedSearch("");
                 setRoleFilter("all");
-                setAccountTypeFilter("all");
                 setScholarFilter("all");
                 setStatusFilter("all");
                 setLanguageFilter("all");

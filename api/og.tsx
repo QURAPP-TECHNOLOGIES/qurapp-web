@@ -235,7 +235,11 @@ function resolveBadge(
       };
     case 'clip':
       return {
-        badgeText: preview.isPrivate ? 'PRIVATE CLIP' : 'AUDIO CLIP',
+        badgeText: preview.isPrivate
+          ? 'PRIVATE CLIP'
+          : preview.videoUrl
+            ? 'VIDEO CLIP'
+            : 'AUDIO CLIP',
         badgeAccent: preview.isPrivate ? '#E7B45F' : '#D5A16D',
         badgeBg: preview.isPrivate ? 'rgba(231, 180, 95, 0.14)' : 'rgba(213, 161, 109, 0.15)',
       };
@@ -347,8 +351,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const meta = buildSocialMeta(preview, effectiveKind, id, resolveOpts);
 
     const [coverDataUri, hostAvatarDataUri] = await Promise.all([
-      fetchSafeDataUri(preview?.photoUrl),
-      preview?.host?.avatarUrl && preview.host.avatarUrl !== preview.photoUrl
+      fetchSafeDataUri(preview?.thumbnailUrl || preview?.photoUrl),
+      preview?.host?.avatarUrl && preview.host.avatarUrl !== (preview?.thumbnailUrl || preview?.photoUrl)
         ? fetchSafeDataUri(preview.host.avatarUrl)
         : Promise.resolve(null),
     ]);
@@ -747,10 +751,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       );
     } else if (resolvedEntity === 'clip' || resolvedEntity === 'replay') {
       const isClip = resolvedEntity === 'clip';
-      const title = clampText(preview?.title || meta.ogTitle, 64);
-      const subtitle = clampText(preview?.subtitle || meta.description, 105);
+      const hasVideoPoster = isClip && Boolean(coverDataUri) && !preview?.isPrivate;
+      const isVideoClip = isClip && Boolean(preview?.videoUrl) && !preview?.isPrivate;
+      const title = clampText(preview?.title || meta.ogTitle, hasVideoPoster ? 56 : 64);
+      const subtitle = clampText(preview?.subtitle || meta.description, hasVideoPoster ? 92 : 105);
       const bars = resolveWaveBars(preview?.waveformPeaks);
       const durationLabel = formatDurationCompact(preview?.durationMs);
+      const titleRtl = isRtlText(title);
+      const subtitleRtl = isRtlText(subtitle);
 
       if (durationLabel && !preview?.isPrivate) footerPills.push(durationLabel);
       if (preview?.roomType && !preview?.isPrivate) footerPills.push(preview.roomType.toUpperCase());
@@ -759,86 +767,231 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       } else if (!isClip && typeof preview?.chaptersCount === 'number' && preview.chaptersCount > 0) {
         footerPills.push(`${preview.chaptersCount} chapters`);
       }
-      if (footerPills.length === 0) footerPills.push(isClip ? 'Recitation Clip' : 'Session Replay');
-      ctaLabel = 'Listen on QurApp';
+      if (footerPills.length === 0) {
+        footerPills.push(isClip ? (isVideoClip ? 'Video Clip' : 'Recitation Clip') : 'Session Replay');
+      }
+      ctaLabel = isVideoClip ? 'Watch on QurApp' : 'Listen on QurApp';
 
-      mainBody = (
-        <div
-          style={{
-            width: `${contentWidth}px`,
-            display: 'flex',
-            flexDirection: 'column',
-            gap: '18px',
-          }}
-        >
+      if (hasVideoPoster && coverDataUri) {
+        mainBody = (
           <div
             style={{
-              fontSize: title.length > 44 ? '38px' : '46px',
-              fontWeight: 700,
-              lineHeight: 1.22,
-              color: '#F3EEE6',
-              display: 'flex',
-              fontFamily: isRtlText(title) ? 'NotoSansArabic, Manrope' : 'Manrope, NotoSansArabic',
-            }}
-          >
-            {title}
-          </div>
-          <div
-            style={{
-              fontSize: '21px',
-              fontWeight: 400,
-              lineHeight: 1.4,
-              color: '#B9B5AE',
-              display: 'flex',
-              fontFamily: isRtlText(subtitle) ? 'NotoSansArabic, Manrope' : 'Manrope, NotoSansArabic',
-            }}
-          >
-            {subtitle}
-          </div>
-
-          {/* 24-bar Obsidian Gold Waveform */}
-          <div
-            style={{
-              width: `${contentWidth - 2}px`,
-              height: '92px',
-              borderRadius: '18px',
-              backgroundColor: '#1E1915',
-              border: '1px solid rgba(213, 161, 109, 0.3)',
+              width: `${contentWidth}px`,
               display: 'flex',
               flexDirection: 'row',
               alignItems: 'center',
-              justifyContent: 'center',
+              justifyContent: 'space-between',
+              gap: '36px',
             }}
           >
             <div
               style={{
-                width: '1044px',
+                width: '810px',
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: titleRtl ? 'flex-end' : 'flex-start',
+                gap: '18px',
+              }}
+            >
+              <div
+                style={{
+                  fontSize: title.length > 38 ? '36px' : '42px',
+                  fontWeight: 700,
+                  lineHeight: 1.24,
+                  color: '#F3EEE6',
+                  display: 'flex',
+                  textAlign: titleRtl ? 'right' : 'left',
+                  fontFamily: titleRtl ? 'NotoSansArabic, Manrope' : 'Manrope, NotoSansArabic',
+                }}
+              >
+                {title}
+              </div>
+              <div
+                style={{
+                  fontSize: '20px',
+                  fontWeight: 400,
+                  lineHeight: 1.42,
+                  color: '#B9B5AE',
+                  display: 'flex',
+                  textAlign: subtitleRtl ? 'right' : 'left',
+                  fontFamily: subtitleRtl ? 'NotoSansArabic, Manrope' : 'Manrope, NotoSansArabic',
+                }}
+              >
+                {subtitle}
+              </div>
+
+              {/* Compact 24-bar Obsidian Gold Waveform */}
+              <div
+                style={{
+                  width: '808px',
+                  height: '84px',
+                  borderRadius: '18px',
+                  backgroundColor: '#1E1915',
+                  border: '1px solid rgba(213, 161, 109, 0.3)',
+                  display: 'flex',
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <div
+                  style={{
+                    width: '760px',
+                    display: 'flex',
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                  }}
+                >
+                  {bars.map((peak, idx) => {
+                    const h = Math.max(12, Math.round((peak / 255) * 54));
+                    const played = idx < 11;
+                    return (
+                      <div
+                        key={idx}
+                        style={{
+                          width: '14px',
+                          height: `${h}px`,
+                          borderRadius: '999px',
+                          backgroundColor: played ? '#D5A16D' : 'rgba(213, 161, 109, 0.35)',
+                          display: 'flex',
+                        }}
+                      />
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+
+            {/* 9:16 Luxury Clip Poster with Play Badge */}
+            <div
+              style={{
+                width: '230px',
+                height: '392px',
+                borderRadius: '22px',
+                border: '2px solid rgba(213, 161, 109, 0.55)',
+                backgroundColor: '#1E1915',
+                overflow: 'hidden',
+                display: 'flex',
+                position: 'relative',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <img
+                src={coverDataUri}
+                width={226}
+                height={388}
+                style={{
+                  width: '226px',
+                  height: '388px',
+                  objectFit: 'cover',
+                }}
+              />
+              {isVideoClip && (
+                <div
+                  style={{
+                    position: 'absolute',
+                    width: '66px',
+                    height: '66px',
+                    borderRadius: '999px',
+                    backgroundColor: 'rgba(13, 22, 42, 0.72)',
+                    border: '2px solid rgba(213, 161, 109, 0.9)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                >
+                  <svg width="26" height="26" viewBox="0 0 24 24" fill="#F3EEE6">
+                    <path d="M8 5v14l11-7z" />
+                  </svg>
+                </div>
+              )}
+            </div>
+          </div>
+        );
+      } else {
+        mainBody = (
+          <div
+            style={{
+              width: `${contentWidth}px`,
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: titleRtl ? 'flex-end' : 'flex-start',
+              gap: '18px',
+            }}
+          >
+            <div
+              style={{
+                fontSize: title.length > 44 ? '38px' : '46px',
+                fontWeight: 700,
+                lineHeight: 1.22,
+                color: '#F3EEE6',
+                display: 'flex',
+                textAlign: titleRtl ? 'right' : 'left',
+                fontFamily: titleRtl ? 'NotoSansArabic, Manrope' : 'Manrope, NotoSansArabic',
+              }}
+            >
+              {title}
+            </div>
+            <div
+              style={{
+                fontSize: '21px',
+                fontWeight: 400,
+                lineHeight: 1.4,
+                color: '#B9B5AE',
+                display: 'flex',
+                textAlign: subtitleRtl ? 'right' : 'left',
+                fontFamily: subtitleRtl ? 'NotoSansArabic, Manrope' : 'Manrope, NotoSansArabic',
+              }}
+            >
+              {subtitle}
+            </div>
+
+            {/* 24-bar Obsidian Gold Waveform */}
+            <div
+              style={{
+                width: `${contentWidth - 2}px`,
+                height: '92px',
+                borderRadius: '18px',
+                backgroundColor: '#1E1915',
+                border: '1px solid rgba(213, 161, 109, 0.3)',
                 display: 'flex',
                 flexDirection: 'row',
                 alignItems: 'center',
-                justifyContent: 'space-between',
+                justifyContent: 'center',
               }}
             >
-              {bars.map((peak, idx) => {
-                const h = Math.max(14, Math.round((peak / 255) * 62));
-                const played = idx < 11;
-                return (
-                  <div
-                    key={idx}
-                    style={{
-                      width: '18px',
-                      height: `${h}px`,
-                      borderRadius: '999px',
-                      backgroundColor: played ? '#D5A16D' : 'rgba(213, 161, 109, 0.35)',
-                      display: 'flex',
-                    }}
-                  />
-                );
-              })}
+              <div
+                style={{
+                  width: '1044px',
+                  display: 'flex',
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                }}
+              >
+                {bars.map((peak, idx) => {
+                  const h = Math.max(14, Math.round((peak / 255) * 62));
+                  const played = idx < 11;
+                  return (
+                    <div
+                      key={idx}
+                      style={{
+                        width: '18px',
+                        height: `${h}px`,
+                        borderRadius: '999px',
+                        backgroundColor: played ? '#D5A16D' : 'rgba(213, 161, 109, 0.35)',
+                        display: 'flex',
+                      }}
+                    />
+                  );
+                })}
+              </div>
             </div>
           </div>
-        </div>
-      );
+        );
+      }
     } else if (resolvedEntity === 'streak_halqa' || resolvedEntity === 'streak_duo') {
       const isHalqa = resolvedEntity === 'streak_halqa';
       const title = clampText(preview?.title || meta.ogTitle, 64);

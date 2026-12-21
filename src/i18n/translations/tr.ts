@@ -451,6 +451,7 @@ export const tr: typeof en = {
     backToHome: "QurApp'i Keşfet",
     audioPreviewLabel: "QurApp ses klibi oynatıcısı",
     videoPreviewLabel: "QurApp video klibi oynatıcısı",
+    downloadClip: "Videoyu İndir",
     duoInviteBadge: "İstikrar İkilisi Daveti",
     duoInviteTitle: "Kur'an Takip İkilisine Katıl",
     duoInviteDescription: "Nazik hatırlatmalar ve ortak hedeflerle günlük Kur'an tilavetinde istikrar kazanın.",

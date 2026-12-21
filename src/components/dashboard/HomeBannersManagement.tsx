@@ -1554,7 +1554,6 @@ export function HomeBannersManagement() {
                       <SelectItem value="ALL">All Users</SelectItem>
                       <SelectItem value="NON_PREMIUM">Non-Premium Users Only</SelectItem>
                       <SelectItem value="PREMIUM">Premium Members Only</SelectItem>
-                      <SelectItem value="GUEST">Guest Users Only</SelectItem>
                       <SelectItem value="AUTHENTICATED">Signed-In Users Only</SelectItem>
                     </SelectContent>
                   </Select>

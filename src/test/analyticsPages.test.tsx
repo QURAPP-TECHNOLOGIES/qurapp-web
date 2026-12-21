@@ -14,7 +14,8 @@ import { server } from "@/test/mswServer";
 import { renderWithProviders } from "@/test/testUtils";
 
 describe("Tasks #277–#280 — Analytics Suite Pages", () => {
-  it("handles zero-division safely on Growth & Guest Funnel page", async () => {
+  it("handles zero-division safely on Growth & Premium Conversion page", async () => {
+    let requestedGuestsEndpoint = false;
     server.use(
       http.get(`${apiGatewayUrl}/api/v1/analytics/stats/growth`, () =>
         HttpResponse.json({
@@ -28,41 +29,96 @@ describe("Tasks #277–#280 — Analytics Suite Pages", () => {
           waitlistByPlatform: [],
           languages: [],
           countries: [],
+          premiumFunnel: {
+            registeredUsers: 0,
+            onboardingCompleted: 0,
+            activeUsersWindow: 0,
+            everSubscribed: 0,
+            activePremium: 0,
+            graceOrPending: 0,
+            churnedPremium: 0,
+            onboardingRatePct: 0,
+            freeToPremiumRatePct: 0,
+            onboardingToPremiumRatePct: 0,
+          },
+          premiumByProvider: [],
+          dailyPremiumConversions: [],
           attributionChannels: [],
         }),
       ),
-      http.get(`${apiGatewayUrl}/api/v1/analytics/stats/guests`, () =>
-        HttpResponse.json({
-          source: "clickhouse",
-          cacheStatus: "hit",
-          generatedAt: "2026-12-18T12:00:00.000Z",
-          range: "30d",
-          compare: "previous_period",
-          windowDays: 30,
-          summary: {
-            guestSessions: 0,
-            uniqueGuests: 0,
-            openedFeed: 0,
-            enteredKhatmah: 0,
-            joinedMajlis: 0,
-            restrictedAttempts: 0,
-            registrationStarted: 0,
-            conversions: 0,
-            conversionRate: 0,
-          },
-          dailySeries: [],
-          eventBreakdown: [],
-          restrictedActionBreakdown: [],
-          countryDistribution: [],
-        }),
-      ),
+      http.get(`${apiGatewayUrl}/api/v1/analytics/stats/guests`, () => {
+        requestedGuestsEndpoint = true;
+        return HttpResponse.json({});
+      }),
     );
 
     renderWithProviders(<GrowthAnalyticsPage />);
     expect(
-      await screen.findByText(/Growth, Acquisition & Guest Conversion/i),
+      await screen.findByText(/Growth, Acquisition & Premium Conversion/i),
     ).toBeInTheDocument();
-    expect(screen.getByText(/0\.00% overall/)).toBeInTheDocument();
+    expect(screen.getByText(/0\.00% Free → Premium/)).toBeInTheDocument();
+    expect(requestedGuestsEndpoint).toBe(false);
+  });
+
+  it("renders non-zero Registered -> Premium funnel and per-locale premium share", async () => {
+    let requestedGuestsEndpoint = false;
+    server.use(
+      http.get(`${apiGatewayUrl}/api/v1/analytics/stats/growth`, () =>
+        HttpResponse.json({
+          source: "hybrid",
+          cacheStatus: "hit",
+          generatedAt: "2026-12-19T12:00:00.000Z",
+          range: "30d",
+          compare: "previous_period",
+          dailySignups: [{ day: "2026-12-19", new_users: 24 }],
+          onboardingFunnel: [{ status: "COMPLETED", count: 80 }],
+          waitlistByPlatform: [],
+          languages: [{ locale: "en", total: 100, premium: 12, guests: 0 }],
+          countries: [{ country: "US", total: 50, premium: 8, guests: 0 }],
+          premiumFunnel: {
+            registeredUsers: 100,
+            onboardingCompleted: 80,
+            activeUsersWindow: 65,
+            everSubscribed: 15,
+            activePremium: 12,
+            graceOrPending: 1,
+            churnedPremium: 2,
+            onboardingRatePct: 80,
+            freeToPremiumRatePct: 12,
+            onboardingToPremiumRatePct: 15,
+          },
+          premiumByProvider: [{ provider: "apple", activeCount: 7, totalCount: 9 }],
+          dailyPremiumConversions: [{ day: "2026-12-19", conversions: 2 }],
+          accountDeletions: {
+            totalInWindow: 4,
+            netGrowthInWindow: 20,
+            deletionRatePct: 3.85,
+            hardDeleted: 3,
+            anonymizedBillingRetained: 1,
+            dailyDeletions: [{ day: "2026-12-19", deletions: 4 }],
+            byReauthMethod: [{ method: "email_otp", count: 3 }, { method: "google", count: 1 }],
+            byReason: [{ reason: "privacy", count: 2 }],
+          },
+          attributionChannels: [],
+        }),
+      ),
+      http.get(`${apiGatewayUrl}/api/v1/analytics/stats/guests`, () => {
+        requestedGuestsEndpoint = true;
+        return HttpResponse.json({});
+      }),
+    );
+
+    renderWithProviders(<GrowthAnalyticsPage />);
+    expect(
+      await screen.findByText(/12\.00% Free → Premium/),
+    ).toBeInTheDocument();
+    expect(screen.getAllByText("12.00%").length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText(/3\.85% churn · Net \+20/)).toBeInTheDocument();
+    expect(screen.getByText("Hard-Deleted")).toBeInTheDocument();
+    expect(screen.getByText("Billing-Retained (Anonymized)")).toBeInTheDocument();
+    expect(screen.getByText("Account Deletions & Compliance Breakdown")).toBeInTheDocument();
+    expect(screen.getByText("privacy")).toBeInTheDocument();
+    expect(requestedGuestsEndpoint).toBe(false);
   });
 
   it("renders Retention Cohort heatmap with N/A for future offset cells", async () => {

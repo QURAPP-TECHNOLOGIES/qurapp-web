@@ -519,6 +519,7 @@ export const ar = {
     backToHome: "استكشف QurApp",
     audioPreviewLabel: "مشغل المقطع الصوتي من QurApp",
     videoPreviewLabel: "مشغل المقطع المرئي من QurApp",
+    downloadClip: "تحميل الفيديو",
     duoInviteBadge: "دعوة ثنائي الورد",
     duoInviteTitle: "انضم إلى ثنائي التلاوة والمحاسبة",
     duoInviteDescription: "حافظ على وردك القرآني اليومي بالتشجيع المتبادل والتذكير اللطيف وإنجازات الاستمرار المشتركة.",

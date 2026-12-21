@@ -451,6 +451,7 @@ export const ur: typeof en = {
     backToHome: "QurApp دریافت کریں",
     audioPreviewLabel: "QurApp آڈیو کلپ پلیئر",
     videoPreviewLabel: "QurApp ویڈیو کلپ پلیئر",
+    downloadClip: "ویڈیو ڈاؤن لوڈ کریں",
     duoInviteBadge: "اسٹریک ڈو دعوت",
     duoInviteTitle: "قرآن تلاوت کے ساتھی (ڈو) میں شامل ہوں",
     duoInviteDescription: "نرم یاددہانیوں اور مشترکہ اہداف کے ساتھ روزانہ تلاوتِ قرآن میں استقامت پیدا کریں۔",

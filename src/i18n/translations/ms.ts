@@ -451,6 +451,7 @@ export const ms: typeof en = {
     backToHome: "Terokai QurApp",
     audioPreviewLabel: "Pemain klip audio QurApp",
     videoPreviewLabel: "Pemain klip video QurApp",
+    downloadClip: "Muat Turun Video",
     duoInviteBadge: "Jemputan Duo Istiqamah",
     duoInviteTitle: "Sertai Duo Tilawah Al-Quran",
     duoInviteDescription: "Kekalkan bacaan Al-Quran harian bersama rakan melalui peringatan mesra dan pencapaian bersama.",

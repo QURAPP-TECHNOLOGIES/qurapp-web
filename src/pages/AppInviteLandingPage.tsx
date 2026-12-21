@@ -969,16 +969,25 @@ export default function AppInviteLandingPage({
   const hostName = entityPreview?.host?.name || null;
   const replayDuration = formatDurationHuman(entityPreview?.durationMs);
 
+  const conversionAside = (
+    <AppConversionBanner
+      deepLinkUrl={appDeepLink}
+      canonicalShareUrl={canonicalUrl}
+      primaryCtaLabel={primaryCtaLabel}
+      onAnnouncement={setAnnouncement}
+    />
+  );
+
   return (
-    <SharePageShell statusAnnouncement={announcement}>
-      <div className="space-y-4">
+    <SharePageShell statusAnnouncement={announcement} aside={conversionAside}>
+      <div className="space-y-4 sm:space-y-5">
         {/* Badge + Privacy Lock */}
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div
             className={`inline-flex items-center gap-2 px-3 py-1 rounded-full border text-xs font-semibold leading-relaxed ${
               isLiveNow
                 ? "bg-rose-500/10 border-rose-500/30 text-rose-600 dark:text-rose-400"
-                : "bg-primary/10 border-primary/20 text-primary"
+                : "bg-primary/10 dark:bg-primary/15 border-primary/25 dark:border-primary/35 text-primary"
             }`}
           >
             {badgeIcon}
@@ -994,21 +1003,24 @@ export default function AppInviteLandingPage({
         </div>
 
         {/* Cover / Avatar + Title + Subtitle */}
-        <div className={showEntityVisualCard && coverUrl ? "flex items-start gap-3.5" : "space-y-2"}>
+        <div className={showEntityVisualCard && coverUrl ? "flex flex-col sm:flex-row items-start gap-4" : "space-y-2.5"}>
           {showEntityVisualCard && coverUrl && (
             <img
               src={coverUrl}
               alt={copy.title}
               onError={() => setCoverFailed(true)}
-              className={`w-20 h-20 object-cover border border-primary/30 shrink-0 bg-muted ${
+              className={`w-20 h-20 sm:w-24 sm:h-24 aspect-square object-cover border border-primary/30 shrink-0 bg-muted ${
                 isProfileEntity ? "rounded-full" : "rounded-2xl"
               }`}
             />
           )}
 
-          <div className="min-w-0 flex-1 space-y-1.5">
+          <div className="min-w-0 flex-1 w-full space-y-2">
             <div className="flex flex-wrap items-center gap-1.5">
-              <h1 className="text-xl font-bold leading-snug break-words">
+              <h1
+                dir="auto"
+                className="text-[clamp(1.25rem,1.08rem+0.6vw,1.625rem)] font-bold leading-snug break-words text-foreground"
+              >
                 <bdi>{copy.title}</bdi>
               </h1>
               {isProfileEntity && entityPreview?.isVerified && (
@@ -1026,7 +1038,10 @@ export default function AppInviteLandingPage({
             )}
 
             {!isQuranEntity && !isHadithEntity && !isDuaEntity && !isDailyEntity && (
-              <p className="text-sm text-muted-foreground leading-relaxed break-words">
+              <p
+                dir="auto"
+                className="text-sm text-muted-foreground leading-relaxed break-words"
+              >
                 <bdi>{copy.description}</bdi>
               </p>
             )}
@@ -1349,7 +1364,7 @@ export default function AppInviteLandingPage({
         )}
 
         {referenceValue && !isProfileEntity && (
-          <div className="rounded-xl border border-border bg-muted/40 px-3.5 py-2.5 flex items-center justify-between gap-3 text-xs">
+          <div className="rounded-xl border border-border bg-muted/40 dark:bg-muted/60 px-3.5 py-2.5 flex items-center justify-between gap-3 text-xs">
             <span className="text-muted-foreground">
               {t.clipShare.inviteCodeLabel}
             </span>
@@ -1359,13 +1374,6 @@ export default function AppInviteLandingPage({
           </div>
         )}
       </div>
-
-      <AppConversionBanner
-        deepLinkUrl={appDeepLink}
-        canonicalShareUrl={canonicalUrl}
-        primaryCtaLabel={primaryCtaLabel}
-        onAnnouncement={setAnnouncement}
-      />
     </SharePageShell>
   );
 }

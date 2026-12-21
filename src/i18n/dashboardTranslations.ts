@@ -160,7 +160,7 @@ export const dashboardTranslations: Record<Language, DashboardTranslations> = {
     routes: {
       dashboard: "Executive Overview",
       analytics: "Analytics Hub",
-      "analytics-growth": "Growth & Guests",
+      "analytics-growth": "Growth & Premium",
       "analytics-engagement": "Retention & Habits",
       "analytics-live-audio": "Live Audio QoS",
       "analytics-recommendations": "Reco Experiments",
@@ -304,7 +304,7 @@ export const dashboardTranslations: Record<Language, DashboardTranslations> = {
     routes: {
       dashboard: "الملخص التنفيذي",
       analytics: "مركز التحليلات",
-      "analytics-growth": "النمو والضيوف",
+      "analytics-growth": "النمو وبريميوم",
       "analytics-engagement": "الاحتفاظ والعادات",
       "analytics-live-audio": "جودة الصوت المباشر",
       "analytics-recommendations": "تجارب التوصيات",
@@ -448,7 +448,7 @@ export const dashboardTranslations: Record<Language, DashboardTranslations> = {
     routes: {
       dashboard: "ایگزیکٹو جائزہ",
       analytics: "تجزیاتی مرکز",
-      "analytics-growth": "نمو اور مہمان",
+      "analytics-growth": "نمو اور پریمیم",
       "analytics-engagement": "برقراری اور عادات",
       "analytics-live-audio": "لائیو آڈیو QoS",
       "analytics-recommendations": "تجاویز کے تجربات",
@@ -592,7 +592,7 @@ export const dashboardTranslations: Record<Language, DashboardTranslations> = {
     routes: {
       dashboard: "نمای کلی اجرایی",
       analytics: "مرکز تحلیل",
-      "analytics-growth": "رشد و مهمانان",
+      "analytics-growth": "رشد و اشتراک ویژه",
       "analytics-engagement": "ماندگاری و عادات",
       "analytics-live-audio": "کیفیت صدای زنده",
       "analytics-recommendations": "آزمایش‌های پیشنهاد",
@@ -736,7 +736,7 @@ export const dashboardTranslations: Record<Language, DashboardTranslations> = {
     routes: {
       dashboard: "Vue d'ensemble",
       analytics: "Centre analytique",
-      "analytics-growth": "Croissance & Invités",
+      "analytics-growth": "Croissance & Premium",
       "analytics-engagement": "Rétention & Habitudes",
       "analytics-live-audio": "Audio Live QoS",
       "analytics-recommendations": "Expériences Reco",
@@ -880,7 +880,7 @@ export const dashboardTranslations: Record<Language, DashboardTranslations> = {
     routes: {
       dashboard: "Ringkasan Eksekutif",
       analytics: "Pusat Analitik",
-      "analytics-growth": "Pertumbuhan & Tamu",
+      "analytics-growth": "Pertumbuhan & Premium",
       "analytics-engagement": "Retensi & Kebiasaan",
       "analytics-live-audio": "QoS Audio Langsung",
       "analytics-recommendations": "Eksperimen Reco",
@@ -1024,7 +1024,7 @@ export const dashboardTranslations: Record<Language, DashboardTranslations> = {
     routes: {
       dashboard: "Gambaran Eksekutif",
       analytics: "Pusat Analitik",
-      "analytics-growth": "Pertumbuhan & Tetamu",
+      "analytics-growth": "Pertumbuhan & Premium",
       "analytics-engagement": "Pengekalan & Tabiat",
       "analytics-live-audio": "QoS Audio Langsung",
       "analytics-recommendations": "Eksperimen Reco",
@@ -1168,7 +1168,7 @@ export const dashboardTranslations: Record<Language, DashboardTranslations> = {
     routes: {
       dashboard: "Yönetici Özeti",
       analytics: "Analitik Merkezi",
-      "analytics-growth": "Büyüme ve Misafir",
+      "analytics-growth": "Büyüme ve Premium",
       "analytics-engagement": "Elde Tutma ve Alışkanlık",
       "analytics-live-audio": "Canlı Ses QoS",
       "analytics-recommendations": "Öneri Deneyleri",
@@ -1312,7 +1312,7 @@ export const dashboardTranslations: Record<Language, DashboardTranslations> = {
     routes: {
       dashboard: "Management-Übersicht",
       analytics: "Analytik-Zentrum",
-      "analytics-growth": "Wachstum & Gäste",
+      "analytics-growth": "Wachstum & Premium",
       "analytics-engagement": "Bindung & Gewohnheiten",
       "analytics-live-audio": "Live-Audio QoS",
       "analytics-recommendations": "Reco-Experimente",
@@ -1456,7 +1456,7 @@ export const dashboardTranslations: Record<Language, DashboardTranslations> = {
     routes: {
       dashboard: "Resumen Ejecutivo",
       analytics: "Centro de Analítica",
-      "analytics-growth": "Crecimiento e Invitados",
+      "analytics-growth": "Crecimiento y Premium",
       "analytics-engagement": "Retención y Hábitos",
       "analytics-live-audio": "Audio en Vivo QoS",
       "analytics-recommendations": "Experimentos Reco",
@@ -1600,7 +1600,7 @@ export const dashboardTranslations: Record<Language, DashboardTranslations> = {
     routes: {
       dashboard: "Исполнительный обзор",
       analytics: "Центр аналитики",
-      "analytics-growth": "Рост и гости",
+      "analytics-growth": "Рост и Премиум",
       "analytics-engagement": "Удержание и привычки",
       "analytics-live-audio": "QoS прямого аудио",
       "analytics-recommendations": "Эксперименты Reco",
@@ -1744,7 +1744,7 @@ export const dashboardTranslations: Record<Language, DashboardTranslations> = {
     routes: {
       dashboard: "নির্বাহী সারসংক্ষেপ",
       analytics: "অ্যানালিটিক্স হাব",
-      "analytics-growth": "প্রবৃদ্ধি ও অতিথি",
+      "analytics-growth": "প্রবৃদ্ধি ও প্রিমিয়াম",
       "analytics-engagement": "ধরে রাখা ও অভ্যাস",
       "analytics-live-audio": "লাইভ অডিও QoS",
       "analytics-recommendations": "রিকো এক্সপেরিমেন্ট",
@@ -1888,7 +1888,7 @@ export const dashboardTranslations: Record<Language, DashboardTranslations> = {
     routes: {
       dashboard: "कार्यकारी अवलोकन",
       analytics: "एनालिटिक्स हब",
-      "analytics-growth": "वृद्धि और अतिथि",
+      "analytics-growth": "वृद्धि और प्रीमियम",
       "analytics-engagement": "प्रतिधारण और आदतें",
       "analytics-live-audio": "लाइव ऑडियो QoS",
       "analytics-recommendations": "रिको प्रयोग",
@@ -2032,7 +2032,7 @@ export const dashboardTranslations: Record<Language, DashboardTranslations> = {
     routes: {
       dashboard: "高管总览",
       analytics: "分析中心",
-      "analytics-growth": "增长与访客",
+      "analytics-growth": "增长与会员",
       "analytics-engagement": "留存与习惯",
       "analytics-live-audio": "实时音频 QoS",
       "analytics-recommendations": "推荐实验",
@@ -2176,7 +2176,7 @@ export const dashboardTranslations: Record<Language, DashboardTranslations> = {
     routes: {
       dashboard: "エグゼクティブ概要",
       analytics: "分析ハブ",
-      "analytics-growth": "成長とゲスト",
+      "analytics-growth": "成長とプレミアム",
       "analytics-engagement": "定着と習慣",
       "analytics-live-audio": "ライブ音声 QoS",
       "analytics-recommendations": "推薦実験",

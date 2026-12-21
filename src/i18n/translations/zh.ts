@@ -451,6 +451,7 @@ export const zh: typeof en = {
     backToHome: "探索 QurApp",
     audioPreviewLabel: "QurApp 音频片段播放器",
     videoPreviewLabel: "QurApp 视频片段播放器",
+    downloadClip: "下载视频",
     duoInviteBadge: "双人打卡邀请",
     duoInviteTitle: "加入古兰经双人伴读",
     duoInviteDescription: "通过温和提醒与共同里程碑，坚持每日诵读古兰经。",

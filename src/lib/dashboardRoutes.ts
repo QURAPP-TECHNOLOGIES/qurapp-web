@@ -81,11 +81,11 @@ export const DASHBOARD_ROUTES: DashboardRouteDef[] = [
     id: "analytics-growth",
     relativePath: "analytics/growth",
     path: "/dashboard/analytics/growth",
-    label: "Growth & Guests",
+    label: "Growth & Premium",
     section: "analytics",
     sectionLabel: "Analytics",
     icon: TrendingUp,
-    keywords: ["growth", "guests", "funnel", "waitlist", "onboarding", "acquisition"],
+    keywords: ["growth", "premium", "conversion", "funnel", "waitlist", "onboarding", "acquisition"],
   },
   {
     id: "analytics-engagement",

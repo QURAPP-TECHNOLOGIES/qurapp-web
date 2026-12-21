@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { BookOpen, Loader2, Lock, PlayCircle, RefreshCw } from "lucide-react";
+import { BookOpen, Download, Loader2, Lock, PlayCircle, RefreshCw } from "lucide-react";
 import {
   AppConversionBanner,
   SharePageShell,
@@ -43,14 +43,59 @@ interface ClipData {
 interface PlaybackSession {
   playback: {
     url: string;
+    downloadUrl?: string;
     contentType: string;
   };
+  downloadUrl?: string;
   thumbnailUrl?: string | null;
+}
+
+interface BootstrappedClipPreview {
+  entityType?: string;
+  id?: string;
+  shareSlug?: string | null;
+  title?: string;
+  subtitle?: string | null;
+  roomType?: string | null;
+  roomTitle?: string | null;
+  durationMs?: number | null;
+  waveformPeaks?: number[] | null;
+  ayahHighlight?: AyahHighlight | null;
+  thumbnailUrl?: string | null;
+  thumbnailContentType?: string | null;
+  thumbnailWidth?: number | null;
+  thumbnailHeight?: number | null;
+  videoUrl?: string | null;
+  videoContentType?: string | null;
+  videoWidth?: number | null;
+  videoHeight?: number | null;
+  photoUrl?: string | null;
+}
+
+function readBootstrappedClip(slug?: string): BootstrappedClipPreview | null {
+  if (typeof window === "undefined" || !slug) return null;
+  const raw = (window as unknown as {
+    __QURAPP_PREVIEW__?: {
+      preview?: BootstrappedClipPreview | null;
+      effectiveKind?: string;
+      requestedId?: string;
+    };
+  }).__QURAPP_PREVIEW__;
+  if (!raw?.preview || raw.preview.entityType !== "clip") return null;
+  if (
+    raw.requestedId === slug ||
+    raw.preview.shareSlug === slug ||
+    raw.preview.id === slug
+  ) {
+    return raw.preview;
+  }
+  return null;
 }
 
 export default function ClipSharePage() {
   const { slug } = useParams<{ slug: string }>();
   const { t, language, dir } = useLanguage();
+  const bootstrapped = readBootstrappedClip(slug);
 
   const [clip, setClip] = useState<ClipData | null>(null);
   const [playback, setPlayback] = useState<PlaybackSession | null>(null);
@@ -125,8 +170,19 @@ export default function ClipSharePage() {
           : null;
 
   const mediaUrl = playback?.playback?.url;
+  const downloadUrl =
+    playback?.playback?.downloadUrl || playback?.downloadUrl || mediaUrl;
   const mediaType = playback?.playback?.contentType || "";
   const isAudioOnly = mediaType.toLowerCase().startsWith("audio/");
+
+  const handleDownloadClick = () => {
+    if (!clip?.id) return;
+    fetch(`${apiBase}/api/v1/clips/${encodeURIComponent(clip.id)}/events`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ eventType: "DOWNLOAD", channel: "web_preview" }),
+    }).catch(() => {});
+  };
 
   const canonicalSlug = clip?.shareSlug || slug || "";
   const canonicalUrl = buildCanonicalWebUrl(`/clips/${canonicalSlug}`);
@@ -185,25 +241,44 @@ export default function ClipSharePage() {
   const fallbackClipOgUrl = canonicalSlug
     ? `${CANONICAL_WEB_ORIGIN}/api/og?kind=clip&id=${encodeURIComponent(canonicalSlug)}`
     : undefined;
+  const resolvedThumbnailUrl =
+    playback?.thumbnailUrl || bootstrapped?.thumbnailUrl || bootstrapped?.photoUrl || undefined;
+  const resolvedVideoUrl =
+    (mediaUrl && !isAudioOnly ? mediaUrl : undefined) ||
+    bootstrapped?.videoUrl ||
+    undefined;
+  const effectiveDurationMs = clip?.durationMs || bootstrapped?.durationMs || 0;
+  const resolvedVideoDurationSec =
+    effectiveDurationMs > 0 ? Math.max(1, Math.round(effectiveDurationMs / 1000)) : undefined;
 
   useSEO({
-    title: clip?.title || t.clipShare.pageTitle,
+    title: clip?.title || bootstrapped?.title || t.clipShare.pageTitle,
     description:
       clip?.description ||
+      bootstrapped?.subtitle ||
       (clip?.replay?.title
         ? `${clip.title} — ${t.clipShare.fromReplay}: ${clip.replay.title}`
         : t.clipShare.pageDescription),
-    image: playback?.thumbnailUrl || fallbackClipOgUrl,
+    image: fallbackClipOgUrl || resolvedThumbnailUrl,
+    alternateImage: fallbackClipOgUrl ? resolvedThumbnailUrl : undefined,
+    alternateImageType: bootstrapped?.thumbnailContentType || "image/jpeg",
+    alternateImageWidth: bootstrapped?.thumbnailWidth || 540,
+    alternateImageHeight: bootstrapped?.thumbnailHeight || 960,
     url: canonicalUrl,
-    type: mediaUrl
-      ? isAudioOnly
+    type: resolvedVideoUrl
+      ? "video.other"
+      : mediaUrl && isAudioOnly
         ? "music.song"
-        : "video.other"
-      : "website",
+        : "website",
     audio: mediaUrl && isAudioOnly ? mediaUrl : undefined,
     audioType: mediaUrl && isAudioOnly ? mediaType : undefined,
-    video: mediaUrl && !isAudioOnly ? mediaUrl : undefined,
-    videoType: mediaUrl && !isAudioOnly ? mediaType || "video/mp4" : undefined,
+    video: resolvedVideoUrl,
+    videoType: resolvedVideoUrl
+      ? (mediaUrl && !isAudioOnly ? mediaType : bootstrapped?.videoContentType) || "video/mp4"
+      : undefined,
+    videoWidth: bootstrapped?.videoWidth || 1080,
+    videoHeight: bootstrapped?.videoHeight || 1920,
+    videoDurationSec: resolvedVideoDurationSec,
     locale: LANGUAGE_TO_OG_LOCALE[language] || "en_US",
     iosAppUrl: appDeepLink,
     androidAppUrl: appDeepLink,
@@ -226,11 +301,20 @@ export default function ClipSharePage() {
     }
   };
 
+  const conversionAside = (
+    <AppConversionBanner
+      deepLinkUrl={appDeepLink}
+      canonicalShareUrl={canonicalUrl}
+      onAnnouncement={setAnnouncement}
+    />
+  );
+
   return (
     <SharePageShell
       statusAnnouncement={
         announcement || (loading ? t.clipShare.loading : resolvedErrorText || "")
       }
+      aside={conversionAside}
     >
       {loading && (
         <div className="flex flex-col items-center py-12 text-muted-foreground">
@@ -275,12 +359,6 @@ export default function ClipSharePage() {
               </Link>
             </div>
           </div>
-
-          <AppConversionBanner
-            deepLinkUrl={appDeepLink}
-            canonicalShareUrl={canonicalUrl}
-            onAnnouncement={setAnnouncement}
-          />
         </>
       )}
 
@@ -309,10 +387,15 @@ export default function ClipSharePage() {
               )}
             </div>
 
-            <h1 className="text-xl font-bold leading-snug">{clip.title}</h1>
+            <h1
+              dir="auto"
+              className="text-[clamp(1.25rem,1.08rem+0.6vw,1.625rem)] font-bold leading-snug break-words text-foreground"
+            >
+              {clip.title}
+            </h1>
 
             {clip.replay?.title && (
-              <p className="text-xs text-muted-foreground leading-relaxed">
+              <p dir="auto" className="text-xs text-muted-foreground leading-relaxed">
                 {t.clipShare.fromReplay}: <bdi>{clip.replay.title}</bdi>
               </p>
             )}
@@ -349,40 +432,55 @@ export default function ClipSharePage() {
           )}
 
           {mediaUrl ? (
-            isAudioOnly ? (
-              <div className="rounded-xl bg-muted/50 border border-border p-4 space-y-3">
-                {playback?.thumbnailUrl && (
-                  <img
-                    src={playback.thumbnailUrl}
-                    alt={clip.title}
-                    className="w-full max-h-56 object-cover rounded-lg"
+            <div className="space-y-3">
+              {isAudioOnly ? (
+                <div className="rounded-xl bg-muted/50 border border-border p-4 space-y-3">
+                  {resolvedThumbnailUrl && (
+                    <img
+                      src={resolvedThumbnailUrl}
+                      alt={clip.title}
+                      className="w-full max-h-56 object-cover rounded-lg"
+                    />
+                  )}
+                  <audio
+                    ref={audioRef}
+                    controls
+                    preload="metadata"
+                    src={mediaUrl}
+                    onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
+                    onLoadedMetadata={(e) => setMediaDuration(e.currentTarget.duration)}
+                    aria-label={t.clipShare.audioPreviewLabel}
+                    className="w-full"
                   />
-                )}
-                <audio
-                  ref={audioRef}
-                  controls
-                  preload="metadata"
-                  src={mediaUrl}
-                  onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
-                  onLoadedMetadata={(e) => setMediaDuration(e.currentTarget.duration)}
-                  aria-label={t.clipShare.audioPreviewLabel}
-                  className="w-full"
-                />
-              </div>
-            ) : (
-              <video
-                ref={videoRef}
-                controls
-                playsInline
-                preload="metadata"
-                poster={playback?.thumbnailUrl || undefined}
-                src={mediaUrl}
-                onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
-                onLoadedMetadata={(e) => setMediaDuration(e.currentTarget.duration)}
-                aria-label={t.clipShare.videoPreviewLabel}
-                className="w-full rounded-xl bg-black aspect-[9/16] max-h-[540px] object-contain"
-              />
-            )
+                </div>
+              ) : (
+                <div className="rounded-2xl bg-neutral-950/95 border border-border/60 p-2 sm:p-3 flex justify-center">
+                  <video
+                    ref={videoRef}
+                    controls
+                    playsInline
+                    preload="metadata"
+                    poster={resolvedThumbnailUrl}
+                    src={mediaUrl}
+                    onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
+                    onLoadedMetadata={(e) => setMediaDuration(e.currentTarget.duration)}
+                    aria-label={t.clipShare.videoPreviewLabel}
+                    className="w-full rounded-xl bg-black aspect-[9/16] max-h-[540px] lg:max-h-[600px] object-contain"
+                  />
+                </div>
+              )}
+              {downloadUrl && (
+                <a
+                  href={downloadUrl}
+                  download
+                  onClick={handleDownloadClick}
+                  className="w-full min-h-[44px] px-4 py-2 rounded-xl border border-border bg-muted/50 hover:bg-muted text-sm font-medium inline-flex items-center justify-center gap-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                >
+                  <Download className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <span>{t.clipShare.downloadClip}</span>
+                </a>
+              )}
+            </div>
           ) : (
             <div className="rounded-xl bg-muted p-8 flex flex-col items-center text-center space-y-2">
               <PlayCircle
@@ -396,12 +494,6 @@ export default function ClipSharePage() {
               </p>
             </div>
           )}
-
-          <AppConversionBanner
-            deepLinkUrl={appDeepLink}
-            canonicalShareUrl={canonicalUrl}
-            onAnnouncement={setAnnouncement}
-          />
         </>
       )}
     </SharePageShell>

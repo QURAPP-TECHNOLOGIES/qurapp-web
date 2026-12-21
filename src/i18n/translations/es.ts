@@ -451,6 +451,7 @@ export const es: typeof en = {
     backToHome: "Explorar QurApp",
     audioPreviewLabel: "Reproductor de audio de QurApp",
     videoPreviewLabel: "Reproductor de video de QurApp",
+    downloadClip: "Descargar video",
     duoInviteBadge: "Invitación Dúo",
     duoInviteTitle: "Únete a un Dúo de constancia coránica",
     duoInviteDescription: "Mantén la recitación diaria del Corán junto a tu compañero con recordatorios amables.",

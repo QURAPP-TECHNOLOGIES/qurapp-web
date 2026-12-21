@@ -451,6 +451,7 @@ export const ru: typeof en = {
     backToHome: "Узнать о QurApp",
     audioPreviewLabel: "Аудиоплеер фрагмента QurApp",
     videoPreviewLabel: "Видеоплеер фрагмента QurApp",
+    downloadClip: "Скачать видео",
     duoInviteBadge: "Приглашение в дуэт",
     duoInviteTitle: "Присоединяйтесь к дуэту чтения Корана",
     duoInviteDescription: "Поддерживайте постоянство в ежедневном чтении Корана с мягкими напоминаниями и общими целями.",

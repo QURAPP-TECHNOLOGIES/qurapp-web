@@ -178,6 +178,8 @@ describe("Task #272 — User Directory & Scholar Verification Console", () => {
     wrapWithDashboard(<UserManagement />);
 
     expect(await screen.findByText("Tariq Al-Mansur")).toBeInTheDocument();
+    expect(screen.queryByText("Guest Accounts")).toBeNull();
+    expect(screen.queryByLabelText("Account type filter")).toBeNull();
 
     // Advance via keyset cursor
     await user.click(screen.getByRole("button", { name: /next/i }));
@@ -187,6 +189,8 @@ describe("Task #272 — User Directory & Scholar Verification Console", () => {
     // Go back
     await user.click(screen.getByRole("button", { name: /previous/i }));
     expect(await screen.findByText("Tariq Al-Mansur")).toBeInTheDocument();
+    expect(screen.queryByText("Guest Accounts")).toBeNull();
+    expect(screen.queryByLabelText("Account type filter")).toBeNull();
 
     // Search
     await user.type(screen.getByLabelText(/search users/i), "tariq");
