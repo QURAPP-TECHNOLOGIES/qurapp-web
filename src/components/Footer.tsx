@@ -114,13 +114,23 @@ const Footer = () => {
                   Terms of Service
                 </Link>
               </li>
+              <li>
+                <Link to="/community-guidelines" className="hover:text-foreground transition-colors">
+                  Community Guidelines
+                </Link>
+              </li>
+              <li>
+                <Link to="/delete-account" className="hover:text-foreground transition-colors">
+                  Delete Account
+                </Link>
+              </li>
             </ul>
           </div>
         </div>
 
         {/* Bottom bar */}
         <div className="flex flex-col sm:flex-row items-center justify-between gap-4 pt-8 text-xs text-muted-foreground">
-          <p>© {currentYear} QurApp Technologies. All rights reserved.</p>
+          <p>© {currentYear} QURAPP TECHNOLOGIES LTD. All rights reserved.</p>
           <div className="flex items-center gap-4">
             <a href="https://github.com/QURAPP-TECHNOLOGIES" target="_blank" rel="noopener noreferrer" className="hover:text-foreground transition-colors" aria-label="GitHub">
               <Github className="w-4 h-4" />

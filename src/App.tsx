@@ -26,6 +26,8 @@ const BlogPost = lazy(() => import("./pages/BlogPost"));
 const ForScholars = lazy(() => import("./pages/ForScholars"));
 const Privacy = lazy(() => import("./pages/Privacy"));
 const Terms = lazy(() => import("./pages/Terms"));
+const DeleteAccount = lazy(() => import("./pages/DeleteAccount"));
+const CommunityGuidelines = lazy(() => import("./pages/CommunityGuidelines"));
 const Contact = lazy(() => import("./pages/Contact"));
 const Auth = lazy(() => import("./pages/Auth"));
 const Dashboard = lazy(() => import("./pages/Dashboard"));
@@ -100,6 +102,8 @@ const App = () => (
                 {/* Legal & Contact */}
                 <Route path="/privacy" element={<Privacy />} />
                 <Route path="/terms" element={<Terms />} />
+                <Route path="/community-guidelines" element={<CommunityGuidelines />} />
+                <Route path="/delete-account" element={<DeleteAccount />} />
                 <Route path="/contact" element={<Contact />} />
                 <Route path="/clips/:slug" element={<ClipSharePage />} />
                 <Route path="/invite/duo/:code" element={<AppInviteLandingPage kind="duo" />} />
