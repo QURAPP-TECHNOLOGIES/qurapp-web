@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { screen } from "@testing-library/react";
+import { Navigate, Route, Routes } from "react-router-dom";
 import { renderWithProviders } from "@/test/testUtils";
 import Terms from "@/pages/Terms";
 import Privacy from "@/pages/Privacy";
@@ -16,7 +17,7 @@ describe("Upgraded Legal & Compliance Pages (Task #368)", () => {
     expect(screen.getByRole("heading", { level: 1, name: /Terms of Service/i })).toBeInTheDocument();
     expect(screen.getAllByText(/QURAPP TECHNOLOGIES LTD/i).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/Federal Republic of Nigeria/i).length).toBeGreaterThan(0);
-    expect(screen.getByText(/December 22, 2026/i)).toBeInTheDocument();
+    expect(screen.getByText(/December 23, 2026/i)).toBeInTheDocument();
     expect(
       screen.getByRole("heading", {
         level: 2,
@@ -39,15 +40,70 @@ describe("Upgraded Legal & Compliance Pages (Task #368)", () => {
     expect(screen.getByRole("heading", { level: 1, name: /Privacy Policy/i })).toBeInTheDocument();
     expect(screen.getByText(/Special Category Data/i)).toBeInTheDocument();
     expect(screen.getByText(/strictly on-device/i)).toBeInTheDocument();
-    expect(screen.getByText(/Cloudflare \(CDN, R2, Edge\)/i)).toBeInTheDocument();
-    expect(screen.getByText(/LiveKit Cloud/i)).toBeInTheDocument();
-    expect(screen.getByText(/OpenAI & Anthropic/i)).toBeInTheDocument();
-    expect(screen.getByText(/OneSignal/i)).toBeInTheDocument();
-    expect(screen.getByText(/Sentry/i)).toBeInTheDocument();
+    expect(screen.getByText(/Cloud Infrastructure, Storage & Content Delivery/i)).toBeInTheDocument();
+    expect(screen.getByText(/Real-Time Audio & Video Streaming/i)).toBeInTheDocument();
+    expect(screen.getByText(/AI Language Processing & Speech Transcription/i)).toBeInTheDocument();
+    expect(screen.getByText(/Apple App Store & Google Play/i)).toBeInTheDocument();
+    expect(screen.getByText(/Sign in with Apple & Google Sign-In/i)).toBeInTheDocument();
     expect(screen.getByText(/5–7 years \(statutory\)/i)).toBeInTheDocument();
     expect(screen.getByText(/NSPrivacyTracking = false/i)).toBeInTheDocument();
     expect(screen.getAllByText(/privacy@qurapp\.com/i).length).toBeGreaterThan(0);
     expect(screen.queryByText(/export.*via Profile Settings/i)).not.toBeInTheDocument();
+
+    // Ensure internal vendor, SDK, database, and bank names are not exposed.
+    const bodyText = document.body.textContent ?? "";
+    for (const forbidden of [
+      "Cloudflare",
+      "LiveKit",
+      "OpenAI",
+      "Anthropic",
+      "OneSignal",
+      "Sentry",
+      "Resend",
+      "Stripe",
+      "Paystack",
+      "NOWPayments",
+      "Vercel",
+      "Kuda",
+      "Taj Bank",
+      "ip-api",
+      "ipwho",
+      "FlutterSecureStorage",
+      "SharedPreferences",
+      "Hive",
+    ]) {
+      expect(bodyText, `Unexpected internal vendor leak: ${forbidden}`).not.toContain(forbidden);
+    }
+  });
+
+  it("does not expose internal vendor, SDK, or bank names in Terms of Service", () => {
+    renderWithProviders(<Terms />, {
+      initialEntries: ["/terms"],
+      withFilters: false,
+    });
+    const bodyText = document.body.textContent ?? "";
+    for (const forbidden of [
+      "Cloudflare",
+      "LiveKit",
+      "OpenAI",
+      "Anthropic",
+      "OneSignal",
+      "Sentry",
+      "Resend",
+      "Stripe",
+      "Paystack",
+      "NOWPayments",
+      "Vercel",
+      "Kuda",
+      "Taj Bank",
+      "ip-api",
+      "ipwho",
+      "FlutterSecureStorage",
+      "SharedPreferences",
+      "Hive",
+    ]) {
+      expect(bodyText, `Unexpected internal vendor leak: ${forbidden}`).not.toContain(forbidden);
+    }
   });
 
   it("renders public /delete-account page with in-app steps, web form, subscription warning, and data summary", () => {
@@ -63,15 +119,65 @@ describe("Upgraded Legal & Compliance Pages (Task #368)", () => {
     expect(screen.getByRole("button", { name: /Submit Deletion Request/i })).toBeDisabled();
   });
 
-  it("renders public /community-guidelines page with all 4 pillars and 24-hour moderation target", () => {
+  it("renders public /community-guidelines page with TOC, all 4 pillars, AR Niqab, QurAI rules, safety email, and zero vendor leaks", () => {
     renderWithProviders(<CommunityGuidelines />, {
       initialEntries: ["/community-guidelines"],
       withFilters: false,
     });
 
     expect(screen.getByRole("heading", { level: 1, name: /Community Guidelines/i })).toBeInTheDocument();
-    expect(screen.getByText(/Respectful Engagement \(Adab\)/i)).toBeInTheDocument();
-    expect(screen.getByText(/Zero-Tolerance Enforcement & Appeals/i)).toBeInTheDocument();
+    expect(screen.getByText(/December 23, 2026/i)).toBeInTheDocument();
+    expect(screen.getAllByText(/QURAPP TECHNOLOGIES LTD/i).length).toBeGreaterThan(0);
+    expect(screen.getByRole("navigation", { name: /Table of contents/i })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2, name: /Respectful Engagement \(Adab\)/i })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2, name: /Zero-Tolerance Enforcement & Appeals/i })).toBeInTheDocument();
+    expect(screen.getByText(/AR Digital Niqab/i)).toBeInTheDocument();
+    expect(screen.getByText(/in-app Report button/i)).toBeInTheDocument();
+    expect(screen.getAllByText(/safety@qurapp\.com/i).length).toBeGreaterThan(0);
+    const deleteLinks = screen.getAllByRole("link", { name: /Delete Account/i });
+    expect(deleteLinks.length).toBeGreaterThanOrEqual(2);
+    for (const link of deleteLinks) {
+      expect(link).toHaveAttribute("href", "/delete-account");
+    }
     expect(screen.getByText(/within 24 hours/i)).toBeInTheDocument();
+
+    const bodyText = document.body.textContent ?? "";
+    for (const forbidden of [
+      "Cloudflare",
+      "LiveKit",
+      "OpenAI",
+      "Anthropic",
+      "OneSignal",
+      "Sentry",
+      "Resend",
+      "Stripe",
+      "Paystack",
+      "NOWPayments",
+      "Vercel",
+      "Kuda",
+      "Taj Bank",
+      "ip-api",
+      "ipwho",
+      "FlutterSecureStorage",
+      "SharedPreferences",
+      "Hive",
+    ]) {
+      expect(bodyText, `Unexpected internal vendor leak: ${forbidden}`).not.toContain(forbidden);
+    }
+  });
+
+  it("redirects /guidelines alias route to /community-guidelines", () => {
+    renderWithProviders(
+      <Routes>
+        <Route path="/community-guidelines" element={<CommunityGuidelines />} />
+        <Route path="/guidelines" element={<Navigate to="/community-guidelines" replace />} />
+      </Routes>,
+      {
+        initialEntries: ["/guidelines"],
+        withFilters: false,
+      },
+    );
+
+    expect(screen.getByRole("heading", { level: 1, name: /Community Guidelines/i })).toBeInTheDocument();
   });
 });

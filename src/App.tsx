@@ -103,6 +103,7 @@ const App = () => (
                 <Route path="/privacy" element={<Privacy />} />
                 <Route path="/terms" element={<Terms />} />
                 <Route path="/community-guidelines" element={<CommunityGuidelines />} />
+                <Route path="/guidelines" element={<Navigate to="/community-guidelines" replace />} />
                 <Route path="/delete-account" element={<DeleteAccount />} />
                 <Route path="/contact" element={<Contact />} />
                 <Route path="/clips/:slug" element={<ClipSharePage />} />

@@ -1,9 +1,10 @@
+import { Link } from "react-router-dom";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { MessageCircle, Send, Users, ExternalLink, Globe } from "lucide-react";
+import { MessageCircle, Send, ExternalLink, ShieldCheck } from "lucide-react";
 import { useSEO } from "@/hooks/useSEO";
 
 const Community = () => {
@@ -71,6 +72,25 @@ const Community = () => {
                 </CardContent>
               </Card>
             </div>
+
+            <Card className="border-border/60 bg-card/60">
+              <CardHeader className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+                <div className="flex items-start gap-3">
+                  <div className="w-10 h-10 rounded-lg bg-primary/10 text-primary flex items-center justify-center shrink-0">
+                    <ShieldCheck className="w-5 h-5" />
+                  </div>
+                  <div className="space-y-1">
+                    <CardTitle className="text-lg font-bold">Community Guidelines & Safety</CardTitle>
+                    <CardDescription className="text-xs leading-relaxed">
+                      Read our etiquette, family-friendly safety standards, AR Digital Niqab privacy pledge, and zero-tolerance moderation policy.
+                    </CardDescription>
+                  </div>
+                </div>
+                <Button asChild variant="outline" className="shrink-0">
+                  <Link to="/community-guidelines">Read Guidelines</Link>
+                </Button>
+              </CardHeader>
+            </Card>
           </div>
         </section>
       </main>

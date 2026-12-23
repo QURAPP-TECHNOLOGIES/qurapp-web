@@ -1,4 +1,4 @@
-export const LEGAL_EFFECTIVE_DATE = "December 22, 2026";
+export const LEGAL_EFFECTIVE_DATE = "December 23, 2026";
 export const LEGAL_ENTITY = "QURAPP TECHNOLOGIES LTD";
 export const LEGAL_JURISDICTION = "Federal Republic of Nigeria";
 
@@ -6,6 +6,7 @@ export const LEGAL_EMAILS = {
   legal: "legal@qurapp.com",
   privacy: "privacy@qurapp.com",
   support: "support@qurapp.com",
+  safety: "safety@qurapp.com",
 } as const;
 
 export const LEGAL_URLS = {
@@ -138,16 +139,16 @@ export const TERMS_SECTIONS: LegalSection[] = [
     ],
     bullets: [
       "Free Trials: Eligible first-time subscribers may receive a 7-day free trial on applicable annual plans. Any unused portion of a free trial is forfeited when you purchase a subscription before the trial ends, where applicable.",
-      "Auto-Renewal & Billing: Subscriptions automatically renew at the end of each billing cycle unless canceled at least 24 hours before the renewal date. Your payment method (Apple ID, Google Play, or web checkout via Stripe) will be charged for renewal within 24 hours prior to the end of the current period.",
+      "Auto-Renewal & Billing: Subscriptions automatically renew at the end of each billing cycle unless canceled at least 24 hours before the renewal date. Your payment method (Apple ID, Google Play, or authorized web payment checkout) will be charged for renewal within 24 hours prior to the end of the current period.",
       "Cancellation: Manage or cancel anytime via Apple ID Subscription Settings (iOS), Google Play Subscriptions (Android), or your web billing portal. Deleting your QurApp account does not automatically cancel an active Apple App Store or Google Play subscription.",
-      "Price Changes & Refunds: We provide advance notice of subscription price changes in accordance with platform rules. Refunds are handled directly by Apple App Store, Google Play, or Stripe under their respective policies and applicable consumer law.",
+      "Price Changes & Refunds: We provide advance notice of subscription price changes in accordance with platform rules. Refunds are handled directly by Apple App Store, Google Play, or our authorized web payment processor under their respective policies and applicable consumer law.",
     ],
   },
   {
     id: "donations",
     title: "10. Voluntary Donations & Community Support",
     paragraphs: [
-      `Optional support contributions made via ${LEGAL_URLS.donate} (using Paystack, Stripe, NOWPayments cryptocurrency checkout, or bank transfer to ${LEGAL_ENTITY}'s Kuda Bank or Taj Bank accounts) directly support cloud servers, live audio streaming, and engineering operations to keep QurApp ad-free.`,
+      `Optional support contributions made via ${LEGAL_URLS.donate} (via our authorized payment processors or official company bank accounts) directly support cloud servers, live audio streaming, and engineering operations to keep QurApp ad-free.`,
       `Unless expressly stated in writing for a specific registered campaign, donations and support contributions are voluntary, non-refundable payments to ${LEGAL_ENTITY} and are not tax-deductible charitable donations or formal Zakat distribution.`,
     ],
   },
@@ -206,12 +207,12 @@ export const PRIVACY_SECTIONS: LegalSection[] = [
     bullets: [
       "Account & Identity Data: Email address, phone number (if provided), display name, username, optional date of birth, optional gender, profile image, preferred language, country/region code, and authentication identifiers (Email OTP, Google Sign-In, Sign in with Apple).",
       "Spiritual Learning & Religious Data (Special Category Data): Quran reading progress, bookmarks, memorization goals, streak metrics, recitation preferences, Islamic affiliation (if provided), and private reflection journals. Under GDPR Art. 9, UK GDPR, Nigeria's NDPA, and similar laws, religious-related data may constitute sensitive/special-category personal data and is processed only with your explicit consent to provide the features you request.",
-      "Social, Live Audio & Recording Data: Room memberships, follows, public chat messages, moderation reports, real-time audio streams in LiveKit rooms, and cloud session replays when a room host enables recording.",
+      "Social, Live Audio & Recording Data: Room memberships, follows, public chat messages, moderation reports, real-time audio streams in live audio and video rooms, and cloud session replays when a room host enables recording.",
       "QurAI Prompts & Voice Input: Text questions or speech-to-text transcripts you submit to QurAI or recitation/voice tools.",
       "Camera & On-Device AR Digital Niqab: Camera access is strictly optional for 1-on-1 private study sessions with Digital Niqab AR privacy protection. Facial mesh and AR overlay rendering run strictly on-device; we do not extract, store, transmit, or sell biometric templates or use camera feeds for biometric identification.",
-      "Location & Regional Country Detection: Optional GPS/coarse location for Prayer Times, Qibla direction, and nearby recommendations. To provide accurate default region and purchasing-power pricing without prompting for GPS, we read Cloudflare's edge country header (cf-ipcountry) via our own API (and optional IP geolocation fallback for Prayer Times if you decline GPS).",
+      "Location & Regional Country Detection: Optional GPS/coarse location for Prayer Times, Qibla direction, and nearby recommendations. To provide accurate default region and purchasing-power pricing without prompting for GPS, we read an approximate country code from network edge headers via our API (and an optional HTTPS IP geolocation fallback for Prayer Times if you decline GPS).",
       "Contacts (Optional): If you opt in to find friends, contacts are queried solely to match existing QurApp users and raw address books are not stored or shared with third parties.",
-      "Billing & Support Records: Subscription plan status, store transaction tokens/receipts, donation confirmation references, and support correspondence. Payment card numbers are processed solely by Apple, Google, Stripe, Paystack, or NOWPayments and never touch QurApp servers.",
+      "Billing & Support Records: Subscription plan status, store transaction tokens/receipts, donation confirmation references, and support correspondence. Payment card numbers are processed solely by Apple, Google, or our authorized payment processors and never touch QurApp servers.",
       "Diagnostics & Web Telemetry: Device type, OS/app version, crash reports, performance traces, and privacy-preserving aggregate web analytics.",
     ],
   },
@@ -232,7 +233,7 @@ export const PRIVACY_SECTIONS: LegalSection[] = [
     id: "ai-processing",
     title: "4. AI Processing (QurAI & Transcription)",
     paragraphs: [
-      "When you ask QurAI a question or trigger voice transcription, your prompt and minimal conversational context are securely transmitted to configured AI inference providers (such as OpenAI or Anthropic) solely to generate your response.",
+      "When you ask QurAI a question or trigger voice transcription, your prompt and minimal conversational context are securely transmitted to vetted third-party AI language processing and speech-to-text providers bound by strict data-protection commitments solely to generate your response.",
       "Please avoid sharing sensitive personal identifiers (such as full addresses, government IDs, or financial numbers) inside AI chats. We do not sell QurAI conversations or use them to serve advertisements.",
     ],
   },
@@ -240,7 +241,7 @@ export const PRIVACY_SECTIONS: LegalSection[] = [
     id: "subprocessors",
     title: "5. Third-Party Subprocessors & Infrastructure",
     paragraphs: [
-      "We share personal data only with vetted infrastructure and payment providers bound by confidentiality and security obligations to operate QurApp:",
+      "We share personal data only with vetted third-party service providers across the categories below, each bound by confidentiality, data-processing, and security obligations. Where required by applicable law, a current list of specific subprocessors is available upon request at privacy@qurapp.com.",
     ],
   },
   {
@@ -250,15 +251,15 @@ export const PRIVACY_SECTIONS: LegalSection[] = [
       "QurApp does not use third-party advertising or cross-site tracking cookies.",
     ],
     bullets: [
-      "Mobile & Desktop Apps: We store encrypted authentication tokens in OS-level secure storage (FlutterSecureStorage / Keychain / Keystore), offline Quran/bookmark caches in Hive, and UI preferences (language, theme, font size) in SharedPreferences.",
-      "Website (qurapp.com): We use essential browser localStorage for language and session preferences, plus cookieless aggregate analytics (@vercel/analytics).",
+      "Mobile & Desktop Apps: We store encrypted authentication tokens in OS-level secure storage (OS Keychain / Keystore), local offline Quran and bookmark caches, and device preference storage for language, theme, and font size.",
+      "Website (qurapp.com): We use essential browser localStorage for language and session preferences, plus privacy-preserving, cookieless aggregate web analytics.",
     ],
   },
   {
     id: "security",
     title: "7. Cloud Synchronization & Security",
     paragraphs: [
-      "All network communication is encrypted in transit using HTTPS/TLS. Authentication uses short-lived JWTs and rotating refresh tokens, billing webhooks are cryptographically verified (HMAC-SHA256 / StoreKit JWS / Pub/Sub tokens), and administrative tools enforce role-based access controls.",
+      "All network communication is encrypted in transit using HTTPS/TLS. Authentication uses short-lived JWTs and rotating refresh tokens, billing notifications are cryptographically verified (payment webhooks and store transaction signatures), and administrative tools enforce role-based access controls.",
       "No internet service is 100% immune to risk; if a security breach affecting your personal data occurs, we will notify affected users and relevant regulators as required by applicable law.",
     ],
   },
@@ -273,7 +274,7 @@ export const PRIVACY_SECTIONS: LegalSection[] = [
     id: "international-transfers",
     title: "9. International Data Transfers",
     paragraphs: [
-      "QurApp serves a global community across 16 languages. Your data may be processed on servers outside your country of residence (including the EU, United States, and regions served by Cloudflare and our subprocessors).",
+      "QurApp serves a global community across 16 languages. Your data may be processed on servers outside your country of residence (including the EU, United States, and other regions where our authorized service providers operate).",
       "Where required by law (including GDPR, UK GDPR, and Nigeria's NDPA), we rely on recognized cross-border safeguards such as European Commission Standard Contractual Clauses (SCCs), adequacy frameworks, and strong technical encryption.",
     ],
   },
@@ -316,54 +317,49 @@ export const PRIVACY_SECTIONS: LegalSection[] = [
 
 export const SUBPROCESSORS: SubprocessorEntry[] = [
   {
-    provider: "Cloudflare (CDN, R2, Edge)",
-    purpose: "Content delivery, book/audio storage, DDoS protection, edge country header",
-    dataCategories: "IP address (edge), cf-ipcountry code, static media requests",
+    provider: "Cloud Infrastructure, Storage & Content Delivery",
+    purpose: "Content delivery, book/audio object storage, network security, approximate edge country detection",
+    dataCategories: "IP address (network edge), approximate country code, media requests",
   },
   {
-    provider: "LiveKit Cloud",
-    purpose: "Real-time live audio/video rooms (Halaqat, Majlis, 1-on-1 study)",
+    provider: "Real-Time Audio & Video Streaming",
+    purpose: "Live audio/video rooms (Halaqat, Majlis, 1-on-1 study)",
     dataCategories: "Room participant IDs, real-time audio/video streams, connection quality metrics",
   },
   {
     provider: "Apple App Store & Google Play",
     purpose: "Mobile in-app subscription billing & receipt verification",
-    dataCategories: "Subscription status, anonymized/store transaction tokens",
+    dataCategories: "Subscription status, store transaction tokens",
   },
   {
-    provider: "Stripe, Paystack & NOWPayments",
-    purpose: "Web subscriptions & voluntary mission donations (card, bank transfer, crypto)",
+    provider: "Authorized Web Payment & Contribution Processors",
+    purpose: "Web subscriptions & voluntary mission support (card, bank transfer, digital payment methods)",
     dataCategories: "Customer email, amount, currency, billing status (no raw card storage on QurApp)",
   },
   {
-    provider: "OpenAI & Anthropic",
+    provider: "AI Language Processing & Speech Transcription",
     purpose: "QurAI educational assistant & optional voice transcription",
     dataCategories: "Submitted prompts, minimal chat context, voice transcripts",
   },
   {
-    provider: "OneSignal",
-    purpose: "Optional push notifications (prayer reminders, live session alerts)",
-    dataCategories: "Device push tokens, user ID, notification preferences",
+    provider: "Push Notification & Transactional Messaging Delivery",
+    purpose: "Optional push alerts (prayer reminders, live sessions) and OTP/transactional emails",
+    dataCategories: "Device push tokens, email address, user ID, notification preferences",
   },
   {
-    provider: "Resend",
-    purpose: "Transactional email delivery (OTP sign-in codes, receipts, notices)",
-    dataCategories: "Email address, transactional message metadata",
-  },
-  {
-    provider: "Google & Apple Identity",
-    purpose: "Optional OAuth sign-in (Sign in with Google / Sign in with Apple)",
+    provider: "Sign in with Apple & Google Sign-In",
+    purpose: "Optional third-party OAuth authentication",
     dataCategories: "Verified email address, display name, OAuth subject ID",
   },
   {
-    provider: "Sentry",
-    purpose: "Application crash reporting & performance diagnostics",
-    dataCategories: "Error stack traces, device/OS version, anonymized performance telemetry",
+    provider: "Crash Diagnostics, Web Hosting & Cookieless Analytics",
+    purpose: "Application crash reporting, web hosting, and aggregate privacy-preserving web metrics",
+    dataCategories: "Error stack traces, device/OS version, anonymized aggregate performance metrics",
   },
   {
-    provider: "Vercel & IP Geolocation (ipwho.is / ip-api.com)",
-    purpose: "Web hosting, cookieless web analytics, optional prayer-time IP fallback",
-    dataCategories: "Aggregate page metrics, approximate city/country on IP fallback only",
+    provider: "HTTPS Approximate Geolocation Services",
+    purpose: "Optional approximate Prayer Times lookup when GPS is declined",
+    dataCategories: "IP address (transient lookup), approximate city/country/timezone",
   },
 ];
 
@@ -415,6 +411,7 @@ export const COMMUNITY_GUIDELINES_PILLARS: GuidelinePillar[] = [
     rules: [
       "Never share someone else's private contact details, images, voice clips, or personal information without permission.",
       "Room hosts enabling Cloud Session Recording must notify participants before recording starts.",
+      "Respect the mutual no-screenshot and no-recording pledge in private 1-on-1 study sessions, including sessions using on-device AR Digital Niqab privacy protection.",
       "Keep all content family-friendly; sexual, violent, exploitative, or unsafe behavior results in immediate removal.",
     ],
   },
@@ -426,6 +423,7 @@ export const COMMUNITY_GUIDELINES_PILLARS: GuidelinePillar[] = [
     rules: [
       "Do not impersonate verified scholars, QurApp moderators, or other community members.",
       "Avoid sharing deliberately fabricated quotes, misleading religious claims, scams, or spam.",
+      "Use QurAI respectfully for study and reflection; do not attempt to generate abusive, hateful, or deceptive content, and use the in-app Report button to flag inaccurate citations or unsafe outputs.",
       "Attribute classical works and quotations accurately and respect copyright.",
     ],
   },
@@ -437,7 +435,7 @@ export const COMMUNITY_GUIDELINES_PILLARS: GuidelinePillar[] = [
     rules: [
       "Use built-in Mute, Block, and Report tools inside any profile, chat, or live room.",
       "Our moderation team reviews reports promptly and targets initial action within 24 hours.",
-      "Violations may lead to content removal, room bans, or permanent account termination. To appeal a moderation decision, email support@qurapp.com.",
+      "Violations may lead to content removal, room bans, or permanent account termination. For urgent safety or abuse escalations, email safety@qurapp.com; to appeal a moderation decision, email support@qurapp.com.",
     ],
   },
 ];

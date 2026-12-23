@@ -108,7 +108,7 @@ const Privacy = () => {
                       <table className="w-full text-left text-sm">
                         <thead className="bg-muted/60 text-foreground">
                           <tr>
-                            <th className="px-4 py-3 font-semibold">Provider</th>
+                            <th className="px-4 py-3 font-semibold">Service Category</th>
                             <th className="px-4 py-3 font-semibold">Purpose</th>
                             <th className="px-4 py-3 font-semibold">Data Categories</th>
                           </tr>
@@ -177,6 +177,26 @@ const Privacy = () => {
                 </a>
                 .
               </p>
+              <div className="flex flex-wrap gap-4 pt-2 border-t border-border/60 text-sm font-medium">
+                <Link
+                  to="/terms"
+                  className="text-primary hover:underline underline-offset-2"
+                >
+                  Terms of Service
+                </Link>
+                <Link
+                  to="/community-guidelines"
+                  className="text-primary hover:underline underline-offset-2"
+                >
+                  Community Guidelines
+                </Link>
+                <Link
+                  to="/delete-account"
+                  className="text-primary hover:underline underline-offset-2"
+                >
+                  Delete Account
+                </Link>
+              </div>
             </div>
           </motion.div>
         </div>
